@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<svg viewBox="0 0 800 560" role="img" aria-label="A market stall at closing time under a grey sky. A hanging scale with a round white dial and a brass pan holds a few dark plums; the needle points at the half-pound mark. Below it, crates of plums on the counter, one crate of soft ones with a card that says free.">
+<svg viewBox="0 0 800 560" role="img" aria-label="A market stall at closing time under a grey sky. A hanging scale with a round white dial and a brass pan holds a few dark plums; the needle points at the half-pound mark. Below it, on the counter, a crate of firm plums, a crate of soft ones with a card on a stick that says free, and between them a paper bag folded flat. Across the street, shops with their shutters down.">
   <defs>
     <radialGradient id="pflaume" cx="35%" cy="30%" r="70%">
       <stop offset="0" stop-color="#8a5a8c"/><stop offset="0.6" stop-color="#4f2a52"/><stop offset="1" stop-color="#2e1631"/>
@@ -29,11 +29,19 @@
   </defs>
   <!-- grey evening behind the stall, a street of shut shops -->
   <rect width="800" height="560" fill="url(#himmel)"/>
-  <rect x="0" y="250" width="800" height="120" fill="#787a7c"/>
-  <rect x="40" y="270" width="110" height="80" fill="#5f6265"/>
-  <rect x="230" y="262" width="90" height="90" fill="#646769"/>
-  <rect x="560" y="268" width="130" height="84" fill="#5c5f62"/>
-  <rect x="582" y="286" width="40" height="30" fill="#b9a67a" opacity="0.55"/>
+  <!-- across the street: shopfronts with their shutters down, one window above still lit -->
+  <rect x="0" y="150" width="800" height="220" fill="#7b7d7f"/>
+  <g fill="#6a6d70"><rect x="20" y="176" width="34" height="46"/><rect x="250" y="176" width="34" height="46"/><rect x="520" y="176" width="34" height="46"/><rect x="730" y="176" width="34" height="46"/></g>
+  <rect x="660" y="176" width="34" height="46" fill="#c9ad72" opacity="0.75"/>
+  <rect x="0" y="240" width="800" height="14" fill="#5d6063"/>
+  <g fill="#8b8e90">
+    <rect x="16" y="262" width="214" height="108"/><rect x="262" y="262" width="250" height="108"/><rect x="544" y="262" width="240" height="108"/>
+  </g>
+  <g stroke="#75787b" stroke-width="2">
+    <path d="M16 274H230M16 286H230M16 298H230M16 310H230M16 322H230M16 334H230M16 346H230M16 358H230"/>
+    <path d="M262 274H512M262 286H512M262 298H512M262 310H512M262 322H512M262 334H512M262 346H512M262 358H512"/>
+    <path d="M544 274H784M544 286H784M544 298H784M544 310H784M544 322H784M544 334H784M544 346H784M544 358H784"/>
+  </g>
   <!-- awning, striped, with a scalloped edge -->
   <g>
     <rect x="0" y="0" width="800" height="78" fill="#2f5a46"/>
@@ -63,7 +71,7 @@
   </g>
   <g font-family="Georgia, serif" font-size="11" fill="#3a3a3a" text-anchor="middle">
     <text x="400" y="148">0</text>
-    <text x="413" y="145">½</text>
+    <text x="425" y="161">½</text>
     <text x="431" y="176">1</text>
     <text x="400" y="206">2</text>
     <text x="369" y="176">3</text>
@@ -87,35 +95,58 @@
   <path d="M326 302 Q400 340 474 302 Z" fill="url(#messing)"/>
   <path d="M326 302 L474 302" stroke="#e8c97a" stroke-width="2"/>
   <!-- counter -->
-  <rect x="0" y="388" width="800" height="172" fill="#7a5a3b"/>
-  <rect x="0" y="388" width="800" height="10" fill="#5e4329"/>
-  <!-- crate of firm plums, left -->
-  <rect x="80" y="352" width="220" height="64" fill="#b48b5a"/>
-  <rect x="80" y="352" width="220" height="10" fill="#c79d68"/>
+  <!-- counter top seen a little from above, then its front boards -->
+  <rect x="0" y="370" width="800" height="70" fill="#8d6c49"/>
+  <rect x="0" y="370" width="800" height="4" fill="#6e5236"/>
+  <rect x="0" y="440" width="800" height="120" fill="#6a4c30"/>
+  <path d="M0 440H800" stroke="#a5835c" stroke-width="2"/>
+  <g stroke="#5a3f27" stroke-width="2"><path d="M0 480H800M0 520H800"/></g>
+  <g fill="#3e2c1c" opacity="0.35">
+    <ellipse cx="200" cy="430" rx="128" ry="8"/><ellipse cx="610" cy="430" rx="118" ry="8"/><ellipse cx="402" cy="428" rx="36" ry="5"/>
+  </g>
+  <!-- crate of firm plums, left: back board, the plums inside, front board -->
+  <path d="M86 336 H312 L300 360 H80 Z" fill="#8d6a42"/>
+  <path d="M86 336 H312 V346 H86 Z" fill="#a47c4d"/>
   <g>
-    <circle cx="104" cy="350" r="14" fill="url(#pflaume)"/><circle cx="132" cy="346" r="14" fill="url(#pflaume)"/>
-    <circle cx="160" cy="351" r="14" fill="url(#pflaume)"/><circle cx="188" cy="345" r="14" fill="url(#pflaume)"/>
-    <circle cx="216" cy="350" r="14" fill="url(#pflaume)"/><circle cx="244" cy="346" r="14" fill="url(#pflaume)"/>
-    <circle cx="272" cy="351" r="14" fill="url(#pflaume)"/><circle cx="118" cy="336" r="13" fill="url(#pflaume)"/>
-    <circle cx="174" cy="334" r="13" fill="url(#pflaume)"/><circle cx="230" cy="335" r="13" fill="url(#pflaume)"/>
+    <circle cx="106" cy="356" r="14" fill="url(#pflaume)"/><circle cx="134" cy="352" r="14" fill="url(#pflaume)"/>
+    <circle cx="162" cy="357" r="14" fill="url(#pflaume)"/><circle cx="190" cy="351" r="14" fill="url(#pflaume)"/>
+    <circle cx="218" cy="356" r="14" fill="url(#pflaume)"/><circle cx="246" cy="352" r="14" fill="url(#pflaume)"/>
+    <circle cx="274" cy="357" r="14" fill="url(#pflaume)"/><circle cx="292" cy="349" r="12" fill="url(#pflaume)"/>
+    <circle cx="120" cy="364" r="14" fill="url(#pflaume)"/><circle cx="176" cy="364" r="14" fill="url(#pflaume)"/>
+    <circle cx="232" cy="364" r="14" fill="url(#pflaume)"/><circle cx="282" cy="365" r="13" fill="url(#pflaume)"/>
   </g>
-  <rect x="80" y="362" width="220" height="54" fill="#b48b5a"/>
-  <line x1="80" y1="389" x2="300" y2="389" stroke="#9c7444" stroke-width="2"/>
-  <!-- crate of soft ones, right, a few split, with a card -->
-  <rect x="500" y="356" width="200" height="60" fill="#a88257"/>
+  <path d="M300 360 L312 346 V412 L300 426 Z" fill="#94703f"/>
+  <rect x="80" y="366" width="220" height="60" fill="#b48b5a"/>
+  <g stroke="#9c7444" stroke-width="2"><path d="M80 386H300M80 406H300"/></g>
+  <g fill="#9c7444"><rect x="80" y="366" width="8" height="60"/><rect x="292" y="366" width="8" height="60"/></g>
+  <!-- a paper bag between the crates, folded flat, not needed tonight -->
+  <g transform="rotate(-4 402 410)">
+    <path d="M372 398 L432 398 L430 426 L374 426 Z" fill="#c9b08a"/>
+    <path d="M372 398 L432 398 L428 404 L376 404 Z" fill="#b39873"/>
+    <path d="M390 404 V426 M414 404 V426" stroke="#b39873" stroke-width="1"/>
+  </g>
+  <!-- crate of soft ones, right, a few split, with a card on a stick -->
+  <path d="M506 338 H712 L700 362 H500 Z" fill="#7f5f3a"/>
+  <path d="M506 338 H712 V348 H506 Z" fill="#987246"/>
   <g>
-    <ellipse cx="526" cy="354" rx="15" ry="12" fill="url(#weich)"/><ellipse cx="556" cy="350" rx="15" ry="12" fill="url(#weich)"/>
-    <ellipse cx="588" cy="355" rx="15" ry="11" fill="url(#weich)"/><ellipse cx="620" cy="351" rx="15" ry="12" fill="url(#weich)"/>
-    <ellipse cx="652" cy="355" rx="15" ry="11" fill="url(#weich)"/><ellipse cx="678" cy="352" rx="14" ry="11" fill="url(#weich)"/>
-    <path d="M552 346 q4 4 8 0" stroke="#c9a25a" stroke-width="2" fill="none"/>
-    <path d="M616 347 q4 5 9 0" stroke="#c9a25a" stroke-width="2" fill="none"/>
+    <ellipse cx="526" cy="358" rx="15" ry="12" fill="url(#weich)"/><ellipse cx="556" cy="354" rx="15" ry="12" fill="url(#weich)"/>
+    <ellipse cx="588" cy="359" rx="15" ry="11" fill="url(#weich)"/><ellipse cx="620" cy="355" rx="15" ry="12" fill="url(#weich)"/>
+    <ellipse cx="652" cy="359" rx="15" ry="11" fill="url(#weich)"/><ellipse cx="682" cy="355" rx="14" ry="11" fill="url(#weich)"/>
+    <ellipse cx="540" cy="366" rx="15" ry="11" fill="url(#weich)"/><ellipse cx="604" cy="366" rx="15" ry="11" fill="url(#weich)"/>
+    <ellipse cx="668" cy="366" rx="15" ry="11" fill="url(#weich)"/>
+    <path d="M552 350 q4 4 8 0" stroke="#c9a25a" stroke-width="2" fill="none"/>
+    <path d="M616 351 q4 5 9 0" stroke="#c9a25a" stroke-width="2" fill="none"/>
+    <path d="M600 364 q4 4 8 0" stroke="#c9a25a" stroke-width="2" fill="none"/>
   </g>
-  <rect x="500" y="364" width="200" height="52" fill="#a88257"/>
-  <line x1="500" y1="390" x2="700" y2="390" stroke="#8e6a40" stroke-width="2"/>
-  <g transform="rotate(4 600 330)">
-    <rect x="570" y="312" width="64" height="30" fill="#f1ede2"/>
-    <text x="602" y="333" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="16" fill="#3a3a3a">free</text>
+  <path d="M700 362 L712 348 V412 L700 426 Z" fill="#8a6a40"/>
+  <line x1="636" y1="364" x2="634" y2="326" stroke="#d8c7a0" stroke-width="3" stroke-linecap="round"/>
+  <g transform="rotate(4 634 318)">
+    <rect x="602" y="300" width="64" height="30" fill="#f1ede2"/>
+    <text x="634" y="321" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="16" fill="#3a3a3a">free</text>
   </g>
+  <rect x="500" y="366" width="200" height="60" fill="#a88257"/>
+  <g stroke="#8e6a40" stroke-width="2"><path d="M500 386H700M500 406H700"/></g>
+  <g fill="#8e6a40"><rect x="500" y="366" width="8" height="60"/><rect x="692" y="366" width="8" height="60"/></g>
   <!-- evening coming down -->
   <rect width="800" height="560" fill="#1d2230" opacity="0.18"/>
 </svg>

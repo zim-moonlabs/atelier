@@ -19,10 +19,11 @@
 <body>
 <canvas id="c" aria-label="A woodpile against a shed at dusk, through one winter. Each evening one log is taken off the top and carried to the house, where a window glows. The pile goes down row by row until only the bottom row is left on its pallets, grey and soft, with moss starting on it. Then it is stacked again on the same bottom row."></canvas>
 <p class="msg" id="msg"></p>
-<p class="fuss">A woodpile, one winter after another. Tap to take tonight's log. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss" id="fuss">A woodpile, one winter after another. Tap to take tonight's log. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), countEl = document.getElementById('count');
+const fussEl = document.getElementById('fuss');
 let W, H, dpr, u;
 let winters = 0;
 try { winters = +localStorage.getItem('zim-woodpile-winters') || 0; } catch (_) {}
@@ -272,7 +273,9 @@ function draw() {
   g.fillStyle = 'rgba(235,228,212,0.8)';
   g.font = `${Math.max(11, u * 2.2)}px Georgia, serif`; g.textAlign = 'left';
   const label = phase === 'winter' ? `Evening of ${dateText(evening)}` : phase === 'march' ? 'March' : 'October';
-  g.fillText(label, Math.max(12, u * 3), G.ground + Math.max(28, (H - G.ground) * 0.45));
+  // kept above the caption at the foot, which wraps to two lines on small screens (2026-11-22)
+  const footTop = H - 8 - (fussEl ? fussEl.offsetHeight : 20);
+  g.fillText(label, Math.max(12, u * 3), Math.min(G.ground + Math.max(28, (H - G.ground) * 0.45), footTop - 12));
 }
 
 function frame(t) {

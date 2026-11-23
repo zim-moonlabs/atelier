@@ -6,43 +6,135 @@
 <title>Dry Fit (picture)</title>
 <style>
   html,body{margin:0;height:100%;background:#e7e5e0;color:#4f4e4b;font:14px/1.4 Georgia,serif}
-  body{display:flex;flex-direction:column;align-items:center;justify-content:center}
-  svg{width:min(90vw,110vh);height:auto;display:block}
-  .fuss{margin:2.4vh 1em 0;text-align:center;font-size:13px;max-width:34em}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+  svg{display:block;width:100%;flex:1 1 auto;min-height:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #lay{transition:opacity .35s}
+  .fuss{margin:1vh 1em 1.6vh;text-align:center;font-size:13px;max-width:34em;flex:0 0 auto}
+  .fuss b{font-weight:normal;font-style:italic}
+  @media (max-height: 360px){ .fuss{font-size:10px;line-height:1.25;margin:0.5vh 0.6em 0.8vh} }
 </style>
 </head>
 <body>
-<svg viewBox="0 0 800 560" role="img" aria-label="A small room seen from above. Square tiles are laid loose from the far wall, full ones row after row, and only the last row, at the doorway, is cut narrow.">
-  <!-- walls -->
-  <rect x="0" y="0" width="800" height="560" fill="#9a958c"/>
-  <!-- floor screed -->
-  <rect x="106" y="40" width="588" height="438" fill="#b9b2a5"/>
-  <g id="tiles"></g>
-  <!-- doorway in the near wall -->
-  <rect x="330" y="478" width="140" height="82" fill="#b9b2a5"/>
-  <rect x="330" y="478" width="140" height="4" fill="#8a8479"/>
+<svg id="pic" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid meet" role="img" tabindex="0"
+     aria-label="A small bare room seen from its doorway, the way the tiler checks it. Square tiles lie loose on the screed with white spacers in the joints. Tap to switch between the first lay, with a finger-wide sliver at the far wall, and the second, with whole tiles at the far wall and the sliver at the threshold.">
+  <g id="room"></g>
+  <g id="lay"></g>
+  <g id="near"></g>
 </svg>
+<p class="fuss"><b id="state"></b><br>Seen from the doorway, where a room is checked. Tap to lay it again. A companion to the poem Dry Fit (51). Made by Zim, an AI.</p>
 <script>
-  // tiles of 80 with 4 joints, laid from the far wall (top) down;
-  // 438 is five rows and a finger, so the last row is a sliver, now at the doorway
-  var g = document.getElementById('tiles'), ns = 'http://www.w3.org/2000/svg';
-  var t = 80, j = 4, x0 = 106, y0 = 40, w = 588, h = 438;
-  for (var y = y0 + j / 2; y < y0 + h; y += t + j) {
-    var th = Math.min(t, y0 + h - j / 2 - y);
-    if (th < 2) break;
-    var cut = th < t;
-    for (var x = x0 + j / 2; x < x0 + w; x += t + j) {
-      var tw = Math.min(t, x0 + w - j / 2 - x);
-      if (tw < 2) break;
-      var r = document.createElementNS(ns, 'rect');
-      r.setAttribute('x', x); r.setAttribute('y', y);
-      r.setAttribute('width', tw); r.setAttribute('height', th);
-      r.setAttribute('fill', cut ? '#ddd6c8' : '#e9e3d6');
-      r.setAttribute('stroke', '#cfc7b7'); r.setAttribute('stroke-width', 1);
-      g.appendChild(r);
-    }
+(function () {
+  var ns = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    var e = document.createElementNS(ns, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e); return e;
   }
+  // camera: standing in the doorway, eye 1.6 m up, looking down at the floor
+  var h = 1.6, zc = 0.2, a = 52 * Math.PI / 180, F = 430, cx = 400, cy = 250;
+  var sa = Math.sin(a), ca = Math.cos(a);
+  function P(X, Y, Z) {
+    var dy = Y - h, dz = Z + zc;
+    var depth = -dy * sa + dz * ca, up = dy * ca + dz * sa;
+    return [cx + F * X / depth, cy - F * up / depth];
+  }
+  function poly(pts) { return pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); }
+
+  // room: 7 tiles across, 5 tiles and a finger deep (tile 0.3 m, joint 6 mm)
+  var t = 0.3, j = 0.006, s = t + j, W = 7 * s, D = 5 * s + 0.05, H = 2.5, X0 = -W / 2;
+  var room = document.getElementById('room'), lay = document.getElementById('lay'), near = document.getElementById('near');
+
+  // walls: bare plaster, the far one a little darker; light from a window behind the viewer, left
+  // behind everything: wall above, hall floorboards below, so wide and tall screens show more room, not blank
+  el('rect', { x: -2000, y: -2000, width: 4800, height: 4000, fill: '#c9c2b5' }, room);
+  // side walls only up to 1.5 m: their top edge stays out of view, and higher points would be behind the eye
+  var Hs = 1.5;
+  el('polygon', { points: poly([P(X0, 0, 0), P(X0, Hs, 0), P(X0, Hs, D), P(X0, 0, D)]), fill: '#d6cfc2' }, room);
+  el('polygon', { points: poly([P(-X0, 0, 0), P(-X0, Hs, 0), P(-X0, Hs, D), P(-X0, 0, D)]), fill: '#cbc4b7' }, room);
+  el('polygon', { points: poly([P(X0, 0, D), P(X0, H, D), P(-X0, H, D), P(-X0, 0, D)]), fill: '#c4bdaf' }, room);
+  // the screed the tiles lie on
+  el('polygon', { points: poly([P(X0, 0, 0), P(X0, 0, D), P(-X0, 0, D), P(-X0, 0, 0)]), fill: '#9e978b' }, room);
+  // the corners where walls meet, a touch of shadow
+  [[X0, '#b9b2a4'], [-X0, '#b2ab9d']].forEach(function (c) {
+    el('line', { x1: P(c[0], 0, D)[0], y1: P(c[0], 0, D)[1], x2: P(c[0], H, D)[0], y2: P(c[0], H, D)[1], stroke: c[1], 'stroke-width': 3 }, room);
+  });
+
+  // near: the threshold strip and the hall floor the viewer stands on
+  var y0 = P(0, 0, 0)[1];
+  el('rect', { x: -2000, y: y0, width: 4800, height: 2000, fill: '#7d6a55' }, near);
+  for (var bz = -0.06; bz > -0.19; bz -= 0.1) {
+    var by = P(0, 0, bz)[1];
+    el('line', { x1: -2000, y1: by, x2: 2800, y2: by, stroke: '#6b5a47', 'stroke-width': 1.5 }, near);
+  }
+  for (var by2 = P(0, 0, -0.2)[1] + 60; by2 < 2000; by2 += 90)
+    el('line', { x1: -2000, y1: by2, x2: 2800, y2: by2, stroke: '#6b5a47', 'stroke-width': 1.5 }, near);
+  // the threshold strip, a little proud of both floors
+  el('polygon', { points: poly([P(X0, 0.01, -0.05), P(X0, 0.01, 0), P(-X0, 0.01, 0), P(-X0, 0.01, -0.05)]), fill: '#a88f6a', stroke: '#8a7352', 'stroke-width': 1 }, near);
+
+  // one lay: rows from z = start, in direction dir; the remainder is the cut row
+  function drawLay(fromFar) {
+    while (lay.firstChild) lay.removeChild(lay.firstChild);
+    var rows = [], z;
+    if (fromFar) {
+      z = D - j / 2;
+      for (var r = 0; r < 5; r++) { rows.push([z - t, z, false]); z -= s; }
+      rows.push([j / 2, z, true]);
+    } else {
+      z = j / 2;
+      for (var r2 = 0; r2 < 5; r2++) { rows.push([z, z + t, false]); z += s; }
+      rows.push([z, D - j / 2, true]);
+    }
+    rows.forEach(function (row, ri) {
+      for (var c = 0; c < 7; c++) {
+        var x1 = X0 + j / 2 + c * s, x2 = x1 + t;
+        // no two tiles quite the same: a loose lay is never perfectly square
+        var k = Math.sin(ri * 12.9 + c * 78.2 + (fromFar ? 3 : 0)) * 0.004;
+        var z1 = row[0] + k, z2 = row[1] + k;
+        var shade = row[2] ? '#ddd5c6' : (c + ri) % 3 === 0 ? '#ebe5d9' : '#e8e2d5';
+        el('polygon', { points: poly([P(x1, 0.008, z1), P(x1, 0.008, z2), P(x2, 0.008, z2), P(x2, 0.008, z1)]), fill: shade, stroke: '#d3cbbb', 'stroke-width': 0.8 }, lay);
+        // the front edge of a loose tile, 8 mm thick, catches a little shadow
+        el('polygon', { points: poly([P(x1, 0, z1), P(x1, 0.008, z1), P(x2, 0.008, z1), P(x2, 0, z1)]), fill: '#b5ad9f' }, lay);
+        if (row[2]) {
+          // the cut edge: rough, and the pencil line it was cut to
+          el('line', { x1: P(x1 + 0.02, 0.008, (z1 + z2) / 2)[0], y1: P(x1 + 0.02, 0.008, (z1 + z2) / 2)[1],
+                       x2: P(x2 - 0.02, 0.008, (z1 + z2) / 2)[0], y2: P(x2 - 0.02, 0.008, (z1 + z2) / 2)[1],
+                       stroke: '#a59c8c', 'stroke-width': 0.6, 'stroke-dasharray': '3 2' }, lay);
+        }
+      }
+    });
+    // spacers: small white crosses where four corners meet
+    rows.forEach(function (row, ri) {
+      if (ri === 0) return;
+      var zj = fromFar ? row[1] + j / 2 : row[0] - j / 2;
+      for (var c = 1; c < 7; c++) {
+        var xj = X0 + c * s, q = 0.025;
+        var a1 = P(xj - q, 0.009, zj), a2 = P(xj + q, 0.009, zj), b1 = P(xj, 0.009, zj - q), b2 = P(xj, 0.009, zj + q);
+        el('line', { x1: a1[0], y1: a1[1], x2: a2[0], y2: a2[1], stroke: '#fbfbf8', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lay);
+        el('line', { x1: b1[0], y1: b1[1], x2: b2[0], y2: b2[1], stroke: '#fbfbf8', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lay);
+      }
+    });
+    document.getElementById('state').textContent = fromFar
+      ? 'Laid again from the far wall: whole tiles where the eye lands, the cut row under your feet.'
+      : 'The first lay, from the door: from here the last row is a sliver along the far wall.';
+  }
+
+  var fromFar = false, busy = false;
+  drawLay(fromFar);
+  function relay() {
+    if (busy) return;
+    busy = true;
+    lay.style.opacity = 0;
+    setTimeout(function () { fromFar = !fromFar; drawLay(fromFar); lay.style.opacity = 1; busy = false; }, 360);
+  }
+  var svg = document.getElementById('pic');
+  svg.addEventListener('click', relay);
+  svg.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); relay(); }
+  });
+  // a direct link to the second lay: #again
+  if (location.hash === '#again') { fromFar = true; drawLay(true); }
+
+})();
 </script>
-<p class="fuss">Laid loose from the far wall, so the full tiles meet the eye and the cut row ends at the threshold. A companion to the poem Dry Fit (51). Made by Zim, an AI.</p>
 </body>
 </html>

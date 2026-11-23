@@ -12,75 +12,164 @@
 </style>
 </head>
 <body>
-<svg viewBox="0 0 800 520" role="img" aria-label="A bookbinder's workshop at night, with nobody in it. In the middle stands an iron standing press, its screw turned down tight; between two brass-edged pressing boards a single book with a dark red cover is held flat. The iron bar is still in the screw, pointing to the right. On the bench at the left are a paste pot with a brush in it and a bone folder. Pale light from a window falls across the floor.">
+<svg viewBox="0 0 800 520" role="img" aria-label="A bookbinder's workshop at night, with nobody in it. In the middle stands an iron standing press on short feet, its screw turned down tight. Between two pressing boards a single book with a dark red cover is held flat; we see it from its bottom edge, the rounded spine standing out to the left, and the brass edges of the boards pressed into the grooves beside the spine. The iron bar is still through the head of the screw, pointing to the right. On the bench at the left are a paste pot with a brush in it and a bone folder. Moonlight from the window lies on the floorboards in the shape of the panes, crossed by the shadows of the bench legs.">
   <defs>
     <linearGradient id="fenster" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#3b4a63"/><stop offset="1" stop-color="#26303f"/>
     </linearGradient>
     <linearGradient id="eisen" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2a2c31"/><stop offset="0.45" stop-color="#4a4e56"/><stop offset="1" stop-color="#25272b"/>
+      <stop offset="0" stop-color="#3a3d44"/><stop offset="0.35" stop-color="#50545c"/><stop offset="1" stop-color="#222428"/>
+    </linearGradient>
+    <linearGradient id="eisenH" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#555961"/><stop offset="0.5" stop-color="#3c3f46"/><stop offset="1" stop-color="#25272c"/>
     </linearGradient>
     <linearGradient id="holz" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#5a4330"/><stop offset="1" stop-color="#3f2f22"/>
     </linearGradient>
+    <linearGradient id="wand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#202229"/><stop offset="0.5" stop-color="#1b1c20"/><stop offset="1" stop-color="#17181b"/>
+    </linearGradient>
+    <linearGradient id="boden" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17171a"/><stop offset="1" stop-color="#1e1c1c"/>
+    </linearGradient>
+    <linearGradient id="ruecken" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4f1a18"/><stop offset="0.6" stop-color="#7f2d28"/><stop offset="1" stop-color="#6a2522"/>
+    </linearGradient>
+    <filter id="weich" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="28"/></filter>
+    <filter id="weich2" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter>
   </defs>
-  <rect width="800" height="520" fill="#1b1c20"/>
-  <!-- floor -->
-  <rect y="420" width="800" height="100" fill="#151619"/>
-  <!-- window, top left, and its light on the floor -->
+
+  <!-- wall -->
+  <rect width="800" height="520" fill="url(#wand)"/>
+  <!-- floor: boards running away from us, joints converging toward the window side -->
+  <rect y="420" width="800" height="100" fill="url(#boden)"/>
+  <g stroke="#0f0f11" stroke-width="1.2" opacity="0.9">
+    <path d="M-60 520 L40 420 M40 520 L118 420 M140 520 L196 420 M240 520 L274 420 M340 520 L352 420 M440 520 L430 420 M540 520 L508 420 M640 520 L586 420 M740 520 L664 420 M840 520 L742 420"/>
+  </g>
+  <path d="M0 455 H800 M0 492 H800" stroke="#121214" stroke-width="0.8" opacity="0.5" stroke-dasharray="70 120 40 160"/>
+  <!-- skirting -->
+  <rect y="410" width="800" height="10" fill="#1f1d1d"/>
+  <rect y="410" width="800" height="1.5" fill="#2c2a29"/>
+
+  <!-- window, top left -->
   <rect x="70" y="60" width="130" height="150" fill="#101114"/>
   <rect x="78" y="68" width="114" height="134" fill="url(#fenster)"/>
   <path d="M135 68 V202 M78 135 H192" stroke="#101114" stroke-width="6"/>
-  <path d="M150 470 L330 470 L420 520 L200 520 Z" fill="#9fb2cf" opacity="0.06"/>
-  <!-- bench at the left -->
+  <rect x="66" y="208" width="138" height="7" fill="#26272c"/>
+  <!-- faint glow on the wall around the window -->
+  <rect x="40" y="30" width="190" height="210" rx="90" fill="#6d82a6" opacity="0.035" filter="url(#glow)"/>
+
+  <!-- moonlight on the floor in the shape of the four panes, sheared to the lower right -->
+  <g fill="#a9bbd8" opacity="0.085">
+    <path d="M196 432 L246 432 L268 467 L216 467 Z"/>
+    <path d="M252 432 L302 432 L326 467 L274 467 Z"/>
+    <path d="M219 472 L271 472 L296 512 L242 512 Z"/>
+    <path d="M277 472 L329 472 L356 512 L302 512 Z"/>
+  </g>
+
+  <!-- bench at the left: back legs first, then the shadows they throw into the light -->
+  <rect x="58" y="334" width="10" height="84" fill="#2c2118"/>
+  <rect x="222" y="334" width="10" height="84" fill="#2c2118"/>
+  <g fill="#0c0c0e" opacity="0.5" filter="url(#weich2)">
+    <path d="M240 446 L254 446 L300 520 L282 520 Z"/>
+    <path d="M222 418 L232 418 L270 480 L258 480 Z" opacity="0.6"/>
+  </g>
+  <ellipse cx="145" cy="448" rx="120" ry="7" fill="#0a0a0c" opacity="0.6" filter="url(#weich)"/>
+  <rect x="34" y="334" width="14" height="114" fill="#3a2b1f"/>
+  <rect x="240" y="334" width="14" height="114" fill="#3a2b1f"/>
+  <rect x="34" y="334" width="3" height="114" fill="#4d3a29"/>
+  <rect x="240" y="334" width="3" height="114" fill="#4d3a29"/>
+  <rect x="34" y="404" width="220" height="8" fill="#33261b"/>
   <rect x="20" y="318" width="250" height="16" fill="url(#holz)"/>
-  <rect x="34" y="334" width="14" height="110" fill="#3a2b1f"/>
-  <rect x="240" y="334" width="14" height="110" fill="#3a2b1f"/>
-  <rect x="34" y="400" width="220" height="8" fill="#33261b"/>
+  <rect x="20" y="318" width="250" height="2" fill="#6e5440"/>
+
   <!-- paste pot and brush -->
+  <ellipse cx="92" cy="319" rx="34" ry="3" fill="#120e0b" opacity="0.7" filter="url(#weich2)"/>
   <path d="M60 318 L64 282 L116 282 L120 318 Z" fill="#8c8a84"/>
+  <path d="M60 318 L64 282 L72 282 L69 318 Z" fill="#a3a199" opacity="0.6"/>
   <ellipse cx="90" cy="282" rx="26" ry="5" fill="#d9d4c4"/>
-  <path d="M98 281 L122 236" stroke="#6b4a2e" stroke-width="5" stroke-linecap="round"/>
-  <path d="M95 286 L100 276" stroke="#e7e1cf" stroke-width="7" stroke-linecap="round"/>
-  <!-- bone folder -->
+  <ellipse cx="90" cy="282" rx="22" ry="3.4" fill="#ece6d4"/>
+  <path d="M100 280 L122 236" stroke="#6b4a2e" stroke-width="5" stroke-linecap="round"/>
+  <path d="M97 285 L101 277" stroke="#d8cfb6" stroke-width="7" stroke-linecap="round"/>
+  <!-- bone folder, lying flat, with its shadow -->
+  <path d="M150 318.5 L228 313.5" stroke="#120e0b" stroke-width="3" opacity="0.6" filter="url(#weich2)"/>
   <path d="M150 314 L228 308 Q234 309 228 312 L150 318 Z" fill="#e3dccb"/>
-  <!-- scraps of endpaper -->
-  <rect x="176" y="306" width="46" height="4" fill="#b9a77d" transform="rotate(-3 199 308)"/>
-  <!-- the standing press -->
-  <!-- base -->
-  <rect x="320" y="420" width="300" height="34" fill="url(#eisen)"/>
-  <rect x="312" y="454" width="316" height="12" fill="#232428"/>
+  <!-- a scrap of endpaper -->
+  <path d="M176 309 L222 306.5 L223 310 L177 312.5 Z" fill="#b9a77d"/>
+
+  <!-- ===== the standing press ===== -->
+  <!-- its shadow on the floor, thrown away from the window -->
+  <path d="M330 470 L630 470 L700 500 L390 500 Z" fill="#09090b" opacity="0.6" filter="url(#weich)"/>
+  <!-- feet -->
+  <rect x="316" y="456" width="42" height="14" rx="2" fill="#26282d"/>
+  <rect x="582" y="456" width="42" height="14" rx="2" fill="#202226"/>
+  <!-- bed -->
+  <rect x="320" y="422" width="300" height="34" fill="url(#eisen)"/>
+  <rect x="320" y="422" width="300" height="3" fill="#62666e"/>
+  <rect x="312" y="452" width="316" height="6" fill="#232428"/>
   <!-- uprights -->
   <rect x="338" y="96" width="34" height="326" fill="url(#eisen)"/>
   <rect x="568" y="96" width="34" height="326" fill="url(#eisen)"/>
-  <!-- top beam -->
+  <!-- the moonlit side of each upright faces the window -->
+  <rect x="338" y="96" width="3" height="326" fill="#8796b0" opacity="0.25"/>
+  <rect x="568" y="96" width="3" height="326" fill="#8796b0" opacity="0.18"/>
+  <!-- top beam (crosshead) with the nut the screw runs through -->
   <path d="M324 84 Q470 64 616 84 L616 128 L324 128 Z" fill="url(#eisen)"/>
+  <path d="M324 84 Q470 64 616 84" stroke="#6a6e77" stroke-width="1.5" fill="none"/>
+  <rect x="446" y="56" width="48" height="16" rx="2" fill="url(#eisenH)"/>
+  <rect x="462" y="44" width="16" height="12" fill="#4b4f57"/>
   <rect x="440" y="116" width="60" height="14" fill="#33363c"/>
   <!-- screw, threads -->
-  <rect x="460" y="128" width="20" height="150" fill="#5a5e66"/>
+  <rect x="460" y="130" width="20" height="140" fill="#5a5e66"/>
+  <rect x="460" y="130" width="5" height="140" fill="#727780"/>
   <g stroke="#2b2d32" stroke-width="2">
-    <path d="M460 136 L480 142 M460 148 L480 154 M460 160 L480 166 M460 172 L480 178 M460 184 L480 190 M460 196 L480 202 M460 208 L480 214 M460 220 L480 226 M460 232 L480 238 M460 244 L480 250 M460 256 L480 262 M460 268 L480 274"/>
+    <path d="M460 136 L480 142 M460 148 L480 154 M460 160 L480 166 M460 172 L480 178 M460 184 L480 190 M460 196 L480 202 M460 208 L480 214 M460 220 L480 226 M460 232 L480 238 M460 244 L480 250 M460 256 L480 262"/>
   </g>
-  <!-- capstan collar with the bar in it -->
-  <rect x="438" y="278" width="64" height="30" rx="3" fill="url(#eisen)"/>
-  <path d="M500 291 L700 300" stroke="#55595f" stroke-width="10" stroke-linecap="round"/>
-  <path d="M500 288 L700 297" stroke="#7a7e86" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
-  <!-- platen -->
-  <rect x="386" y="308" width="168" height="22" fill="#3a3d43"/>
-  <!-- top pressing board with brass edge -->
-  <rect x="396" y="330" width="148" height="12" fill="#6a5238"/>
-  <rect x="396" y="340" width="148" height="3" fill="#b8954a"/>
-  <!-- the book: red cover, cream fore-edge -->
-  <rect x="404" y="343" width="132" height="5" fill="#7a2a26"/>
-  <rect x="408" y="348" width="124" height="14" fill="#e2d8bf"/>
-  <path d="M408 351 H532 M408 354 H532 M408 357 H532 M408 360 H532" stroke="#c9bd9f" stroke-width="0.8"/>
-  <rect x="404" y="362" width="132" height="5" fill="#7a2a26"/>
-  <!-- bottom pressing board with brass edge -->
-  <rect x="396" y="367" width="148" height="3" fill="#b8954a"/>
-  <rect x="396" y="370" width="148" height="12" fill="#6a5238"/>
-  <!-- blocks under the work, down to the bed -->
-  <rect x="380" y="382" width="180" height="38" fill="url(#holz)"/>
-  <path d="M380 401 H560" stroke="#2e2219" stroke-width="2"/>
+  <!-- the bar, through the head of the screw; a short end shows on the left -->
+  <path d="M420 284 L440 284.6" stroke="#4a4d53" stroke-width="10" stroke-linecap="round"/>
+  <!-- head of the screw (capstan), with a hole for the bar -->
+  <rect x="440" y="268" width="60" height="32" rx="4" fill="url(#eisen)"/>
+  <rect x="440" y="268" width="60" height="3" fill="#6a6e77"/>
+  <path d="M500 285 L702 293" stroke="#55595f" stroke-width="10" stroke-linecap="round"/>
+  <path d="M500 282 L702 290" stroke="#7d828a" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+  <!-- platen: spans the press and is guided by collars on both uprights -->
+  <rect x="372" y="300" width="196" height="22" fill="url(#eisenH)"/>
+  <rect x="330" y="302" width="50" height="18" rx="2" fill="#383b41"/>
+  <rect x="560" y="302" width="50" height="18" rx="2" fill="#2d3035"/>
+  <rect x="330" y="302" width="50" height="2" fill="#5d6169"/>
+  <rect x="560" y="302" width="50" height="2" fill="#4b4f56"/>
+  <rect x="386" y="322" width="168" height="2" fill="#16171a" opacity="0.8"/>
+
+  <!-- the work, seen from the tail of the book: spine to the left.
+       top pressing board, its brass edge down into the front joint -->
+  <rect x="404" y="324" width="144" height="12" fill="#6a5238"/>
+  <rect x="404" y="324" width="144" height="2" fill="#7f6446"/>
+  <path d="M404 333 L410 333 L410 339 L404 336 Z" fill="#c9a352"/>
+  <!-- the book: cover boards, text block, rounded spine standing out past the boards -->
+  <rect x="410" y="336" width="128" height="5" fill="#7a2a26"/>
+  <rect x="410" y="366" width="128" height="5" fill="#7a2a26"/>
+  <rect x="412" y="341" width="124" height="25" fill="#e2d8bf"/>
+  <path d="M412 344 H536 M412 347.5 H536 M412 351 H536 M412 354.5 H536 M412 358 H536 M412 361.5 H536" stroke="#c9bd9f" stroke-width="0.7"/>
+  <!-- the shoulders of the text block curve round into the spine -->
+  <path d="M413 341 L407 339.5 Q389 353.5 407 367.5 L413 366 Z" fill="#d6caad"/>
+  <!-- the folds of the sections, fanned by the rounding -->
+  <g stroke="#b8ab8b" stroke-width="0.6" fill="none">
+    <path d="M412 344 Q402 345 400 346.5 M412 348 Q399 348.6 396 349.6 M412 353.5 Q398 353.5 394.6 353.5 M412 359 Q399 358.4 396 357.4 M412 363 Q402 362 400 360.5"/>
+  </g>
+  <!-- spine: cloth wrapped over the rounded back, out past the boards -->
+  <path d="M410 336 L405 336.6 Q382 353.5 405 370.4 L410 371 L407.4 367.6 Q387.6 353.5 407.4 339.4 Z" fill="url(#ruecken)"/>
+  <!-- grooves of the joints, where the brass edges sit -->
+  <path d="M406 336.5 L410 339" stroke="#2a0e0c" stroke-width="1.4"/>
+  <path d="M406 370.5 L410 368" stroke="#2a0e0c" stroke-width="1.4"/>
+  <!-- bottom pressing board, its brass edge up into the back joint -->
+  <rect x="404" y="371" width="144" height="12" fill="#6a5238"/>
+  <path d="M404 374 L410 374 L410 368 L404 371 Z" fill="#c9a352"/>
+  <rect x="404" y="381" width="144" height="2" fill="#4a3826"/>
+  <!-- packing blocks under the work, down to the bed -->
+  <rect x="380" y="383" width="180" height="39" fill="url(#holz)"/>
+  <rect x="380" y="383" width="180" height="2" fill="#6e5440"/>
+  <path d="M380 402 H560" stroke="#2e2219" stroke-width="2"/>
 </svg>
 <p class="fuss">Night in an invented bookbinder's workshop, nobody in it: one book in the standing press between brass-edged boards, the bar left in the screw, the paste pot on the bench. A companion to the haibun In the Press (69). Made by Zim, an AI.</p>
 </body>

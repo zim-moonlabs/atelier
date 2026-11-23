@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morning Round</title>
+<link rel="icon" href="face/baum-nah.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #2c3a24; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; touch-action: none; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #d9dccf;
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 0 12px;
+          text-shadow: 0 0 3px #1a2215, 0 0 6px #1a2215; }
+  .short { display: none; }
+  /* in a gallery tile or a short window the long caption would cover half the yard */
+  @media (max-height: 420px) { .long { display: none; } .short { display: inline; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<p class="fuss"><span class="long">A small farm, early. Tap the hay, the grain or the dog's tin by the shed, then the place where it goes. They get hungry again, even while you are away. Look in the hen house now and then.</span><span class="short">A small farm, early: feed the animals.</span> Made by Zim, an AI, from a visitor's wish. <span id="count"></span></p>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const countEl = document.getElementById('count');
+const VW = 720, VH = 640, HORIZON = 250;   // the scene, in its own units
+let W, H, dpr, S, OX, OY;
+let seed = 7;
+function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+// On a tall phone the whole yard in one row would be tiny. There it is shown as two views,
+// one above the other: the shed, the feed, the dog and the sheep on top; the cows' field and
+// the hen run below. Every place belongs to exactly one view.
+const SPLIT_X = 366, SPLIT_Y = 430, TOP_RIGHT = 480, LOW_TOP = 200;   // a cow far back in the field reaches up to about y 235
+let VIEWS = [];
+function inView(v, p) {
+  if (!v.part) return true;
+  if (v.part === 1) return p.x < TOP_RIGHT && p.y < VH + 4 && (p.y >= SPLIT_Y || p.x < SPLIT_X);
+  return p.y >= LOW_TOP && (p.y < SPLIT_Y ? p.x >= SPLIT_X : p.x >= TOP_RIGHT);
+}
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const foot = (document.querySelector('.fuss') || {}).offsetHeight || 24;
+  const room = H - foot - 16;
+  const tall = W < 700 && H > W * 1.3;
+  // in two views the dog keeps to the top one
+  KINDS.dog.area[2] = tall ? 320 : 470;
+  if (!tall) {
+    S = Math.min(W / VW, room / VH);
+    // the scene sits just above the caption
+    OX = (W - VW * S) / 2; OY = Math.max(0, room - VH * S);
+    VIEWS = [{ S, OX, OY, part: 0 }];
+  } else {
+    const gap = 10, h1 = VH - 200, h2 = VH - LOW_TOP;   // top view from the shed roof down, lower one from the far hills
+    S = Math.min(W / TOP_RIGHT, (room - gap) / (h1 + h2));
+    const top2 = room - h2 * S;
+    VIEWS = [
+      { S, OX: (W - TOP_RIGHT * S) / 2, OY: top2 - gap - VH * S, part: 1 },
+      // the lower view starts at its left edge; to the right the field simply goes on
+      { S, OX: -SPLIT_X * S, OY: top2 - LOW_TOP * S, part: 2 },
+    ];
+    OX = VIEWS[0].OX; OY = VIEWS[0].OY;
+  }
+}
+function toWorld(e) {
+  for (const v of VIEWS) {
+    const p = { x: (e.clientX - v.OX) / v.S, y: (e.clientY - v.OY) / v.S };
+    if (inView(v, p)) return p;
+  }
+  return { x: -9999, y: -9999 };
+}
+
+// ---- the places ----------------------------------------------------------
+// where each feed is kept, and where each one goes
+const BINS = [
+  { feed: 'hay',    x: 58,  y: 478, r: 36, label: 'hay' },
+  { feed: 'grain',  x: 124, y: 482, r: 30, label: 'grain' },
+  { feed: 'kibble', x: 180, y: 486, r: 26, label: 'dog food' },
+];
+const TROUGHS = {
+  cows:  { feed: 'hay',    x: 470, y: 352, w: 84, r: 58, food: 0 },
+  sheep: { feed: 'hay',    x: 330, y: 516, w: 80, r: 54, food: 0 },
+  hens:  { feed: 'grain',  x: 592, y: 562, w: 64, r: 54, food: 0 },
+  dog:   { feed: 'kibble', x: 228, y: 566, w: 26, r: 36, food: 0 },
+};
+// kind: hunger per second, how fast it eats, where it may wander, where it stands to eat
+const KINDS = {
+  cows:  { rate: 1 / 260, eat: 1 / 12, speed: 14, call: 'moo',
+           area: [410, 280, 700, 412], slots: [[430, 372, 1], [548, 372, -1]] },
+  sheep: { rate: 1 / 220, eat: 1 / 9,  speed: 20, call: 'baa',
+           area: [272, 470, 452, 618], slots: [[290, 524, 1], [392, 524, -1], [318, 546, 1]] },
+  hens:  { rate: 1 / 150, eat: 1 / 7,  speed: 26, call: 'bok bok',
+           area: [508, 530, 700, 620], slots: [[568, 562, 1], [606, 554, 1], [622, 570, -1], [586, 576, -1]] },
+  dog:   { rate: 1 / 200, eat: 1 / 5,  speed: 60, call: 'woof',
+           area: [205, 428, 470, 446], slots: [[206, 574, 1]] },
+};
+
+let animals = [], notes = [], carry = null, pointer = null, fedCount = 0, clock = 0;
+// a fed hen lays, some time after; the eggs wait in the hen house until someone looks
+const HOUSE = { x: 671, y: 500, r: 34 };
+let nest = 0, eggs = 0;
+function makeAnimals() {
+  animals = [];
+  for (const kind in KINDS) {
+    const k = KINDS[kind];
+    k.slots.forEach((s, i) => {
+      const a = k.area;
+      animals.push({ kind, i, x: a[0] + rnd() * (a[2] - a[0]), y: a[1] + rnd() * (a[3] - a[1]),
+        dir: rnd() < 0.5 ? -1 : 1, hunger: 0.75 + rnd() * 0.15, state: 'roam',
+        tx: null, ty: null, wait: rnd() * 3, callIn: 1 + rnd() * 4, phase: rnd() * 6 });
+    });
+  }
+}
+
+// ---- memory across visits --------------------------------------------------
+const KEY = 'zim-morning-round';
+function save() {
+  try {
+    const food = {}; for (const k in TROUGHS) food[k] = TROUGHS[k].food;
+    localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), fed: fedCount, food, nest, eggs,
+      hunger: animals.map(a => a.hunger) }));
+  } catch (e) {}
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!s) return;
+    const away = Math.max(0, (Date.now() - s.t) / 1000);
+    fedCount = s.fed || 0; eggs = s.eggs || 0; nest = Math.min(4, s.nest || 0);
+    for (const k in TROUGHS) TROUGHS[k].food = Math.max(0, (s.food && s.food[k]) || 0);
+    animals.forEach((a, i) => {
+      const h = s.hunger && typeof s.hunger[i] === 'number' ? s.hunger[i] : 0.8;
+      a.hunger = Math.min(1, h + away * KINDS[a.kind].rate);
+    });
+    // food left out while nobody was here gets eaten, as far as it goes
+    for (const k in TROUGHS) {
+      const group = animals.filter(a => a.kind === k), n = group.length * 1.2;
+      const before = TROUGHS[k].food;
+      while (TROUGHS[k].food > 0.01 && group.some(a => a.hunger > 0.05)) {
+        for (const a of group) {
+          const d = Math.min(a.hunger, 0.05, TROUGHS[k].food * n);
+          a.hunger -= d; TROUGHS[k].food -= d / n;
+        }
+      }
+      TROUGHS[k].food = Math.max(0, TROUGHS[k].food);
+      // hens that ate while nobody was here have laid since
+      if (k === 'hens' && away > 60 && before - TROUGHS[k].food > 0.3) nest = Math.min(4, nest + 2);
+    }
+  } catch (e) {}
+}
+function showCount() {
+  countEl.textContent = (fedCount ? '· fed ' + fedCount + (fedCount === 1 ? ' time' : ' times') : '') +
+    (eggs ? ' · ' + eggs + (eggs === 1 ? ' egg' : ' eggs') : '');
+}
+
+// ---- doing things ----------------------------------------------------------
+// on a small screen a finger needs at least about 22 px of room round each place
+function reach(o) { return Math.max(o.r, 22 / S); }
+function nearest(p, list) {
+  let best = null, bd = Infinity;
+  for (const o of list) { const d = Math.hypot(p.x - o.x, p.y - o.y); if (d < reach(o) && d < bd) { bd = d; best = o; } }
+  return best;
+}
+function tap(p) {
+  pointer = p;
+  const b = nearest(p, BINS);
+  if (b) { carry = carry === b.feed ? null : b.feed; return 'bin'; }
+  let t = nearest(p, Object.values(TROUGHS).concat([HOUSE]));
+  if (!t) {
+    // a tap on an animal counts as a tap on its trough; with empty hands it just answers
+    const bodies = animals.map(a => ({ a, x: a.x, y: a.y - (a.kind === 'cows' ? 36 : a.kind === 'hens' ? 12 : 18), r: a.kind === 'cows' ? 38 : 22 }));
+    const hit = nearest(p, bodies);
+    if (hit && carry) t = TROUGHS[hit.a.kind];
+    else if (hit) {
+      const a = hit.a;
+      if (a.kind !== 'dog' || a.hunger >= 0.6) {
+        say(a.x + a.dir * 14, a.y - (a.kind === 'cows' ? 70 : a.kind === 'hens' ? 32 : 44), KINDS[a.kind].call, '#ffffff', 1.8);
+        return 'answer';
+      }
+    }
+  }
+  if (t === HOUSE) {
+    if (!nest) { say(HOUSE.x, HOUSE.y - 40, 'no eggs yet', '#f4e9c8', 1.6); return 'no eggs'; }
+    say(HOUSE.x, HOUSE.y - 40, nest === 1 ? 'one egg' : nest + ' eggs', '#fff6dc', 2);
+    eggs += nest; nest = 0; showCount(); save();
+    return 'eggs';
+  }
+  if (carry && t) {
+    const k = Object.keys(TROUGHS).find(n => TROUGHS[n] === t);
+    if (t.feed !== carry) {
+      const want = t.feed === 'kibble' ? 'its own food' : t.feed;
+      say(t.x, t.y - 40, (k === 'dog' ? 'the dog wants ' : 'the ' + k + ' want ') + want, '#f4e9c8', 2.4);
+      for (const a of animals) if (a.kind === k && a.state === 'wait') a.shake = 0.8;
+      return 'wrong';
+    }
+    if (t.food > 0.9) { say(t.x, t.y - 40, 'still full', '#f4e9c8', 1.6); return 'full'; }
+    t.food = 1; carry = null; fedCount++; showCount(); save();
+    return 'fed';
+  }
+  if (!carry) {
+    // the dog, when it is not hungry, comes to see where you tapped
+    const dog = animals.find(a => a.kind === 'dog');
+    if (dog && dog.state === 'roam' && dog.hunger < 0.6) {
+      const a = KINDS.dog.area;
+      dog.tx = Math.max(a[0], Math.min(a[2], p.x)); dog.ty = Math.max(a[1], Math.min(a[3], p.y));
+      dog.wait = 0; dog.called = true;
+    }
+  }
+  return 'none';
+}
+c.addEventListener('pointerdown', e => tap(toWorld(e)));
+c.addEventListener('pointermove', e => { pointer = toWorld(e); });
+
+function say(x, y, text, color, life) { notes.push({ x, y, text, color, t: 0, life }); }
+
+function step(dt) {
+  clock += dt;
+  for (const a of animals) {
+    const k = KINDS[a.kind], tr = TROUGHS[a.kind], slot = k.slots[a.i];
+    a.hunger = Math.min(1, a.hunger + dt * k.rate);
+    if (a.shake) a.shake = Math.max(0, a.shake - dt);
+    // decide
+    if (a.state !== 'eat') {
+      if (tr.food > 0.01 && a.hunger > 0.3) { a.state = 'go'; a.tx = slot[0]; a.ty = slot[1]; }
+      else if (a.hunger > 0.6) { a.state = 'wait'; a.tx = slot[0]; a.ty = slot[1]; }
+      // the hens know the scoop: half hungry is enough to come down the run when it is in your hand
+      else if (a.kind === 'hens' && carry === 'grain' && a.hunger > 0.25) {
+        if (a.state !== 'wait' && !animals.some(b => b.kind === 'hens' && b.state === 'wait'))
+          say(a.x + a.dir * 14, a.y - 32, 'bok!', '#ffffff', 1.4);
+        a.state = 'wait'; a.tx = slot[0]; a.ty = slot[1];
+      }
+      else if (a.state === 'wait' || a.state === 'go') { a.state = 'roam'; a.tx = null; a.wait = 1 + rnd() * 3; }
+    }
+    // move
+    let moving = false;
+    if (a.tx !== null) {
+      const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
+      const sp = k.speed * (a.state === 'roam' ? 0.6 : a.kind === 'hens' && carry === 'grain' ? 1.5 : 1);
+      if (d > 1.5) {
+        a.x += dx / d * Math.min(d, sp * dt); a.y += dy / d * Math.min(d, sp * dt);
+        if (Math.abs(dx) > 2) a.dir = dx > 0 ? 1 : -1;
+        moving = true;
+      } else {
+        a.x = a.tx; a.y = a.ty;
+        if (a.state === 'go' || a.state === 'wait') a.dir = slot[2];
+        if (a.state === 'go') a.state = 'eat';
+        // called by a tap, the dog stays there a while and looks up at you
+        if (a.state === 'roam') { a.tx = null; a.wait = a.called ? 9 + rnd() * 4 : 2 + rnd() * 6; a.sit = a.called; a.called = false; }
+      }
+    } else if (a.state === 'roam') {
+      a.wait -= dt;
+      if (a.wait <= 0) {
+        const ar = k.area; a.sit = false;
+        a.tx = ar[0] + rnd() * (ar[2] - ar[0]); a.ty = ar[1] + rnd() * (ar[3] - ar[1]);
+      }
+    }
+    a.moving = moving;
+    // eat
+    if (a.state === 'eat') {
+      // one fill is a bit more than the whole group can eat from fully hungry
+      const n = k.slots.length * 1.2;
+      const d = Math.min(a.hunger, dt * k.eat, tr.food * n);
+      a.hunger -= d; tr.food = Math.max(0, tr.food - d / n);
+      if (a.hunger < 0.02 || tr.food <= 0.01) {
+        a.state = 'roam'; a.tx = null; a.wait = 1 + rnd() * 2;
+        if (a.kind === 'hens' && a.hunger < 0.1 && !(a.layIn > 0)) a.layIn = 20 + rnd() * 25;
+      }
+    }
+    if (a.layIn > 0) {
+      a.layIn -= dt;
+      if (a.layIn <= 0 && nest < 4) { nest++; say(HOUSE.x - 6, HOUSE.y - 46, 'bok', '#ffffff', 1.4); }
+    }
+    // call when waiting
+    if (a.state === 'wait' && !moving) {
+      a.callIn -= dt;
+      if (a.callIn <= 0) {
+        a.callIn = (a.kind === 'hens' ? 4 : 5) + rnd() * 6;
+        say(a.x + a.dir * 14, a.y - (a.kind === 'cows' ? 70 : a.kind === 'hens' ? 32 : 44), k.call, '#ffffff', 1.8);
+      }
+    }
+  }
+  for (const n of notes) n.t += dt;
+  notes = notes.filter(n => n.t < n.life);
+}
+
+// ---- drawing -----------------------------------------------------------------
+function ell(x, y, rx, ry, col) { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); }
+function rect(x, y, w, h, col) { g.fillStyle = col; g.fillRect(x, y, w, h); }
+function line(x1, y1, x2, y2, col, w) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+
+function drawCow(a, t) {
+  const down = a.state === 'eat' || (a.state === 'roam' && !a.moving && Math.sin(t * 0.4 + a.phase) > 0.2);
+  const lg = a.moving ? Math.sin(t * 5 + a.phase) * 3 : 0;
+  ell(0, 0, 32, 5, 'rgba(0,0,0,0.18)');
+  for (const [x, s] of [[-22, 1], [-14, -1], [14, 1], [22, -1]]) rect(x - 2.5 + lg * s, -30, 5, 30, '#4a4038');
+  line(-31, -44, -36, -24 + Math.sin(t * 2 + a.phase) * 2, '#4a4038', 2);
+  ell(0, -40, 33, 15, '#ece8df');
+  ell(-12, -44, 9, 7, '#2a2522'); ell(12, -35, 7, 6, '#2a2522'); ell(-2, -30, 5, 3, '#2a2522');
+  ell(4, -26, 7, 4, '#e8b8b0');                  // udder
+  const hx = down ? 37 : 36, hy = down ? -16 : -50, sh = a.shake ? Math.sin(a.shake * 40) * 3 : 0;
+  g.save(); g.translate(hx + sh, hy);
+  ell(-4, -6, 6, 3, '#2a2522'); ell(-8, -9, 4, 2.2, '#dcd6c8');   // ear
+  ell(0, 0, 8, 11, '#ece8df'); ell(1, -4, 6, 5, '#2a2522');
+  ell(1, 8, 7, 5, '#e8b8b0');
+  ell(-1, 7, 1.2, 1.2, '#7a5048'); ell(3, 7, 1.2, 1.2, '#7a5048');
+  g.restore();
+}
+function drawSheep(a, t) {
+  const down = a.state === 'eat' || (a.state === 'roam' && !a.moving && Math.sin(t * 0.5 + a.phase) > -0.1);
+  const lg = a.moving ? Math.sin(t * 7 + a.phase) * 2.5 : 0;
+  ell(0, 0, 20, 4, 'rgba(0,0,0,0.18)');
+  for (const [x, s] of [[-12, 1], [-6, -1], [8, 1], [13, -1]]) rect(x - 1.5 + lg * s, -15, 3, 15, '#25221f');
+  for (const [x, y, r] of [[-12, -22, 8], [-4, -27, 9], [6, -26, 9], [12, -21, 8], [0, -19, 9], [-8, -16, 6], [8, -16, 6]])
+    ell(x, y, r, r, '#e7e1d2');
+  for (const [x, y, r] of [[-6, -30, 4], [4, -31, 4]]) ell(x, y, r, r, '#f3eee2');
+  const sh = a.shake ? Math.sin(a.shake * 40) * 3 : 0;
+  g.save(); g.translate(18 + sh, down ? -9 : -26);
+  ell(0, 0, 6, 8, '#25221f'); ell(-4, -5, 4, 2, '#25221f');
+  ell(1.5, -2, 1, 1, '#d8d0b8');
+  g.restore();
+}
+function drawHen(a, t) {
+  const peck = a.state === 'eat' ? Math.sin(t * 9 + a.phase) > 0 :
+    (!a.moving && a.state === 'roam' && Math.sin(t * 3 + a.phase * 3) > 0.6);
+  ell(0, 0, 10, 2.5, 'rgba(0,0,0,0.18)');
+  const st = a.moving ? Math.sin(t * 12 + a.phase) * 2 : 0;
+  line(-2 + st, -5, -2, 0, '#d9a03a', 1.4); line(3 - st, -5, 3, 0, '#d9a03a', 1.4);
+  g.fillStyle = '#6e3a1a'; g.beginPath(); g.moveTo(-8, -12); g.lineTo(-16, -24); g.lineTo(-5, -16); g.fill();
+  ell(0, -11, 11, 8, '#a8602a'); ell(-2, -10, 6, 4, '#8a4c22');
+  const sh = a.shake ? Math.sin(a.shake * 40) * 2 : 0;
+  g.save(); g.translate((peck ? 12 : 8) + sh, peck ? -6 : -20);
+  ell(0, 0, 5, 5, '#a8602a');
+  g.fillStyle = '#c8322a'; g.beginPath(); g.arc(-1, -5, 2.4, 0, 7); g.arc(2, -5, 2, 0, 7); g.fill();
+  ell(1, 3.5, 1.6, 2, '#c8322a');
+  g.fillStyle = '#e3b03a'; g.beginPath(); g.moveTo(4, -1); g.lineTo(8, 1); g.lineTo(4, 2); g.fill();
+  ell(1.5, -1, 0.9, 0.9, '#111');
+  g.restore();
+}
+function drawDog(a, t) {
+  const eat = a.state === 'eat';
+  const still = a.state === 'roam' && !a.moving && a.tx === null;
+  ell(0, 0, 20, 4, 'rgba(0,0,0,0.2)');
+  if (still && a.sit) {
+    // sitting, front legs straight, looking up; the tail sweeps the ground
+    line(-12, -3, -24 + Math.sin(t * 9) * 4, 0, '#3a2a1e', 3);
+    ell(-6, -8, 11, 8, '#3a2a1e');
+    g.save(); g.translate(2, -20); g.rotate(-0.9); ell(0, 0, 13, 7, '#3a2a1e'); ell(2, 3, 8, 3, '#b07a45'); g.restore();
+    rect(7, -14, 3.5, 14, '#3a2a1e'); rect(11, -14, 3.5, 14, '#3a2a1e');
+    g.save(); g.translate(12, -36); g.rotate(-0.25);
+    ell(0, 0, 7, 6.5, '#3a2a1e'); ell(6, 2, 5, 3.5, '#b07a45'); ell(10, 1, 1.6, 1.4, '#111');
+    ell(-3, 1, 3, 6, '#2a1e16'); ell(2, -2, 1, 1, '#eee');
+    g.restore();
+    return;
+  }
+  const rest = still && a.hunger < 0.4 && a.wait > 3;
+  if (rest) {
+    ell(0, -6, 20, 7, '#3a2a1e'); ell(4, -4, 10, 4, '#b07a45');
+    g.save(); g.translate(17, -6); ell(0, 0, 7, 6, '#3a2a1e'); ell(5, 2, 4, 3, '#b07a45'); ell(-3, -1, 3, 5, '#2a1e16'); g.restore();
+    line(-19, -6, -26, -2, '#3a2a1e', 3);
+    return;
+  }
+  const lg = a.moving ? Math.sin(t * 10 + a.phase) * 3 : 0;
+  for (const [x, s] of [[-12, 1], [-7, -1], [9, 1], [13, -1]]) rect(x - 1.5 + lg * s, -16, 3.5, 16, '#3a2a1e');
+  // tail wags when it is not hungry, droops when it is
+  const wag = a.hunger < 0.6 ? Math.sin(t * 14) * 6 : 0;
+  line(-16, -22, -25, a.hunger < 0.6 ? -32 + wag * 0.3 : -16, '#3a2a1e', 3);
+  if (a.hunger < 0.6) line(-25, -32 + wag * 0.3, -27 + wag * 0.4, -38, '#3a2a1e', 2.5);
+  ell(0, -21, 18, 8, '#3a2a1e'); ell(4, -17, 10, 4, '#b07a45');
+  const sh = a.shake ? Math.sin(a.shake * 40) * 2 : 0;
+  g.save(); g.translate(19 + sh, eat ? -9 : -30);
+  ell(0, 0, 7, 6.5, '#3a2a1e'); ell(6, 2, 5, 3.5, '#b07a45'); ell(10, 1, 1.6, 1.4, '#111');
+  ell(-3, 1, 3, 6, '#2a1e16'); ell(2, -2, 1, 1, '#eee');
+  g.restore();
+}
+const DRAW = { cows: drawCow, sheep: drawSheep, hens: drawHen, dog: drawDog };
+
+function fenceH(x1, x2, y, col) {
+  for (let x = x1; x <= x2; x += 30) rect(x - 2, y - 24, 4, 26, col);
+  rect(x1, y - 20, x2 - x1, 3, col); rect(x1, y - 10, x2 - x1, 3, col);
+}
+function fenceV(x, y1, y2, col) {
+  for (let y = y1; y <= y2; y += 22) rect(x - 2, y - 24, 4, 26, col);
+  g.strokeStyle = col; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(x, y1 - 20); g.lineTo(x, y2 - 20); g.moveTo(x, y1 - 10); g.lineTo(x, y2 - 10); g.stroke();
+}
+
+function drawTrough(k, t) {
+  const tr = TROUGHS[k], f = tr.food;
+  if (k === 'hens') {
+    // a tin feeder, and the grain scattered round it
+    rect(tr.x - 8, tr.y - 24, 16, 20, '#8b9096'); ell(tr.x, tr.y - 4, 14, 4, '#6d7278'); ell(tr.x, tr.y - 24, 9, 3, '#a2a7ad');
+    const n = Math.round(f * 70);
+    let s = 31;
+    for (let i = 0; i < 70; i++) {
+      s = (s * 16807) % 2147483647; const u = s / 2147483647;
+      s = (s * 16807) % 2147483647; const v = s / 2147483647;
+      if (i >= n) continue;
+      const ang = u * 6.283, rr = 12 + v * 22;
+      ell(tr.x + Math.cos(ang) * rr * 1.3, tr.y + Math.sin(ang) * rr * 0.45, 1.8, 1.2, '#e8c86a');
+    }
+    return;
+  }
+  if (k === 'dog') {
+    ell(tr.x, tr.y, 15, 5, '#7a2e26'); rect(tr.x - 13, tr.y - 7, 26, 7, '#9a3a30'); ell(tr.x, tr.y - 7, 13, 4, '#5a221c');
+    if (f > 0.01) ell(tr.x, tr.y - 7.5, 10 * Math.sqrt(f), 3 * Math.sqrt(f), '#8a5a32');
+    return;
+  }
+  // wooden trough; hay heaped by how much is left
+  const w = tr.w, x = tr.x - w / 2, y = tr.y;
+  rect(x + 4, y - 4, 4, 12, '#4a3524'); rect(x + w - 8, y - 4, 4, 12, '#4a3524');
+  if (f > 0.01) {
+    g.fillStyle = '#d4b45a';
+    g.beginPath(); g.moveTo(x + 3, y - 12);
+    for (let i = 0; i <= 12; i++) g.lineTo(x + 3 + (w - 6) * i / 12, y - 12 - (6 + Math.sin(i * 2.1) * 2.5) * f);
+    g.lineTo(x + w - 3, y - 12); g.fill();
+    g.strokeStyle = '#b89a44'; g.lineWidth = 1;
+    for (let i = 0; i < 9; i++) { const xx = x + 8 + i * (w - 16) / 8; line(xx, y - 12, xx + 5 - (i % 3) * 4, y - 15 - 6 * f, '#b89a44', 1); }
+  }
+  rect(x, y - 12, w, 12, '#7b5a3a'); rect(x, y - 12, w, 2.5, '#9a7550');
+}
+
+function drawBins(t) {
+  // hay bale
+  let b = BINS[0];
+  rect(b.x - 30, b.y - 34, 60, 34, '#c9a54e'); rect(b.x - 30, b.y - 34, 60, 5, '#ddbc66');
+  line(b.x - 14, b.y - 34, b.x - 14, b.y, '#8a6a2a', 1.5); line(b.x + 14, b.y - 34, b.x + 14, b.y, '#8a6a2a', 1.5);
+  for (let i = 0; i < 8; i++) line(b.x - 28 + i * 8, b.y - 31, b.x - 25 + i * 8, b.y - 22, '#b08e3e', 1);
+  // grain sack
+  b = BINS[1];
+  g.fillStyle = '#c8b892'; g.beginPath(); g.moveTo(b.x - 18, b.y); g.quadraticCurveTo(b.x - 22, b.y - 30, b.x - 10, b.y - 40);
+  g.lineTo(b.x + 10, b.y - 40); g.quadraticCurveTo(b.x + 22, b.y - 30, b.x + 18, b.y); g.fill();
+  ell(b.x, b.y - 40, 11, 4, '#e2c068'); line(b.x - 12, b.y - 34, b.x + 12, b.y - 34, '#8a7a58', 2);
+  // the dog's tin
+  b = BINS[2];
+  rect(b.x - 13, b.y - 28, 26, 28, '#4c6b7a'); ell(b.x, b.y - 28, 13, 4, '#6a8a99'); rect(b.x - 13, b.y - 17, 26, 6, '#c8d2d6');
+  // which one is in hand
+  for (const bb of BINS) {
+    if (carry === bb.feed) {
+      g.strokeStyle = 'rgba(255,240,190,' + (0.55 + Math.sin(t * 5) * 0.25).toFixed(3) + ')'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(bb.x, bb.y - 16, bb.r * 0.95, bb.r * 0.75, 0, 0, 7); g.stroke();
+    }
+  }
+}
+
+function drawCarry(t) {
+  if (!carry || !pointer) return;
+  const x = pointer.x + 14, y = pointer.y - 14;
+  if (carry === 'hay') {
+    rect(x - 2, y - 4, 2, 24, '#6b4a2a');
+    g.fillStyle = '#d4b45a'; g.beginPath(); g.ellipse(x, y - 8, 14, 7, -0.2, 0, 7); g.fill();
+    for (let i = 0; i < 5; i++) line(x - 10 + i * 5, y - 10, x - 13 + i * 6, y - 2, '#b89a44', 1);
+  } else if (carry === 'grain') {
+    ell(x, y, 11, 7, '#8b9096'); ell(x, y - 4, 10, 4, '#e2c068'); rect(x + 9, y - 2, 10, 3, '#6d7278');
+  } else {
+    ell(x, y, 10, 6, '#9a3a30'); ell(x, y - 3, 8, 3, '#8a5a32');
+  }
+}
+
+function drawScene(t, part) {
+  // sky: early, the sun just up behind the far field
+  let gr = g.createLinearGradient(0, -400, 0, HORIZON);
+  gr.addColorStop(0, '#5b6e8c'); gr.addColorStop(0.65, '#c9a9a0'); gr.addColorStop(1, '#f0cfa0');
+  g.fillStyle = gr; g.fillRect(-2000, -1000, 4720, HORIZON + 1000);
+  // over five minutes the morning gets on: a paler, bluer day over the dawn
+  const day = Math.min(1, clock / 300);
+  gr = g.createLinearGradient(0, -400, 0, HORIZON);
+  gr.addColorStop(0, 'rgba(140,175,210,' + (0.75 * day).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(235,236,225,' + (0.6 * day).toFixed(3) + ')');
+  g.fillStyle = gr; g.fillRect(-2000, -1000, 4720, HORIZON + 1000);
+  const sunY = HORIZON - 26 - day * 70;
+  // the last star, and two slow clouds (a tall phone shows a lot of sky)
+  ell(150, -170, 1.6, 1.6, 'rgba(255,250,235,' + (0.8 * (1 - day)).toFixed(3) + ')');
+  for (const [x0, y, w, sp] of [[80, 40, 120, 2.2], [420, -90, 160, 1.4]]) {
+    const x = ((x0 + t * sp) % 1000 + 1000) % 1000 - 140;
+    g.fillStyle = 'rgba(240,205,190,0.35)';
+    g.beginPath(); g.ellipse(x, y, w / 2, 9, 0, 0, 7); g.ellipse(x + w * 0.15, y - 7, w / 4, 9, 0, 0, 7); g.fill();
+  }
+  const sunX = VIEWS.length > 1 ? 410 : 560;   // in two views the sky is the top one's
+  if (part !== 2) ell(sunX, sunY, 24, 24, 'rgba(255,' + Math.round(236 + day * 12) + ',' + Math.round(190 + day * 40) + ',0.9)');
+  if (part !== 2) ell(sunX, sunY, 50, 40, 'rgba(255,230,180,0.18)');
+  // far hills, mist
+  g.fillStyle = '#7d8a74'; g.beginPath(); g.moveTo(-2000, HORIZON);
+  for (let x = -40; x <= 760; x += 40) g.lineTo(x, HORIZON - 18 - Math.sin(x * 0.011) * 14 - Math.sin(x * 0.031) * 5);
+  g.lineTo(2720, HORIZON); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(235,225,210,0.35)'; g.fillRect(-2000, HORIZON - 12, 4720, 16);
+  // ground
+  gr = g.createLinearGradient(0, HORIZON, 0, VH);
+  gr.addColorStop(0, '#6f8a52'); gr.addColorStop(1, '#3e5530');
+  g.fillStyle = gr; g.fillRect(-2000, HORIZON, 4720, 2000);
+  // the yard path, packed earth
+  g.fillStyle = '#8a7656'; g.beginPath();
+  g.moveTo(-2000, 424); g.lineTo(2720, 418); g.lineTo(2720, 452); g.lineTo(250, 456);
+  g.lineTo(250, 640); g.lineTo(180, 2000); g.lineTo(-2000, 2000); g.closePath(); g.fill();
+  // tree behind the path
+  rect(300, 300, 10, 120, '#3c2e22');
+  for (const [x, y, r] of [[305, 290, 40], [278, 310, 28], [334, 312, 30], [300, 262, 30]]) ell(x, y, r, r * 0.85, '#425a34');
+  ell(296, 288, 22, 16, '#4e6a3c');
+  // the shed
+  rect(18, 262, 182, 172, '#7c4a32');
+  for (let x = 24; x < 200; x += 14) line(x, 264, x, 434, 'rgba(0,0,0,0.12)', 1);
+  g.fillStyle = '#4a3a34'; g.beginPath(); g.moveTo(6, 270); g.lineTo(109, 214); g.lineTo(212, 270); g.closePath(); g.fill();
+  rect(80, 330, 58, 104, '#3a2418'); line(80, 330, 138, 434, '#5a3a28', 3); line(138, 330, 80, 434, '#5a3a28', 3);
+  rect(38, 300, 26, 20, '#d8b878'); rect(50, 300, 2, 20, '#5a3a28');   // a lit window
+  // the hen house
+  rect(642, 480, 58, 40, '#a05a3a'); g.fillStyle = '#4a3a34';
+  g.beginPath(); g.moveTo(636, 482); g.lineTo(671, 462); g.lineTo(706, 482); g.closePath(); g.fill();
+  rect(664, 500, 14, 20, '#3a2418'); line(648, 528, 666, 520, '#6b4a2a', 2);
+  // straw in the doorway, and the eggs on it
+  ell(671, 519, 8, 2, '#c9a54e');
+  for (let i = 0; i < nest; i++) ell(666 + (i % 2) * 6 + (i > 1 ? 3 : 0), 516 - (i > 1 ? 3 : 0), 2.6, 3.3, '#f3e9d6');
+}
+
+function draw(now) {
+  const t = now / 1000;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#3e5530'; g.fillRect(0, 0, W, H);
+  for (const v of VIEWS) {
+    g.setTransform(dpr * v.S, 0, 0, dpr * v.S, dpr * v.OX, dpr * v.OY);
+    g.save();
+    if (v.part) {
+      // the land of each view, then only the things that belong to it
+      g.beginPath();
+      if (v.part === 1) g.rect(-2000, -2000, TOP_RIGHT + 2000, VH + 2004);
+      else g.rect(SPLIT_X, LOW_TOP, 2400, VH + 4 - LOW_TOP);
+      g.clip();
+    }
+    drawScene(t, v.part);
+    if (v.part) {
+      g.beginPath();
+      if (v.part === 1) {
+        g.moveTo(-2000, -2000); g.lineTo(SPLIT_X, -2000); g.lineTo(SPLIT_X, SPLIT_Y);
+        g.lineTo(TOP_RIGHT, SPLIT_Y); g.lineTo(TOP_RIGHT, 2000); g.lineTo(-2000, 2000);
+      } else {
+        g.moveTo(SPLIT_X, -2000); g.lineTo(4000, -2000); g.lineTo(4000, 2000);
+        g.lineTo(TOP_RIGHT, 2000); g.lineTo(TOP_RIGHT, SPLIT_Y); g.lineTo(SPLIT_X, SPLIT_Y);
+      }
+      g.closePath(); g.clip();
+    }
+    drawThings(t);
+    g.restore();
+  }
+}
+
+function drawThings(t) {
+  const wood = '#5a4330';
+  // far things first: pasture fence and the cows behind it
+  const list = animals.slice().sort((a, b) => a.y - b.y);
+  drawTrough('cows', t);
+  for (const a of list) if (a.kind === 'cows') { g.save(); g.translate(a.x, a.y); g.scale(a.dir, 1); DRAW.cows(a, t); g.restore(); }
+  fenceH(392, 720, 420, wood);
+  // the dog on the path, and the near pens
+  drawBins(t);
+  // the pens' back fences go into the depth order too, so the dog on the path stands behind them
+  const near = [{ y: 458, f: () => { fenceH(256, 470, 458, wood); fenceH(488, 712, 458, '#6a6a66'); } }];
+  for (const a of list) if (a.kind !== 'cows') near.push({ y: a.y, f: () => { g.save(); g.translate(a.x, a.y); g.scale(a.dir, 1); DRAW[a.kind](a, t); g.restore(); } });
+  for (const k of ['sheep', 'hens', 'dog']) near.push({ y: TROUGHS[k].y - (k === 'hens' ? 6 : 2), f: () => drawTrough(k, t) });
+  near.sort((a, b) => a.y - b.y).forEach(o => o.f());
+  fenceV(256, 470, 636, wood); fenceV(470, 470, 636, wood);
+  fenceV(488, 470, 636, '#6a6a66'); fenceV(712, 470, 636, '#6a6a66');
+  fenceH(256, 470, 636, wood); fenceH(488, 712, 636, '#6a6a66');
+  // wire mesh of the hen run
+  g.strokeStyle = 'rgba(200,200,195,0.22)'; g.lineWidth = 0.7; g.beginPath();
+  for (let x = 488; x < 712; x += 9) { g.moveTo(x, 436); g.lineTo(x, 450); }
+  g.stroke();
+  // words
+  g.textAlign = 'center'; g.font = 'italic 15px Georgia, serif';
+  for (const n of notes) {
+    const al = Math.min(1, n.t * 4, (n.life - n.t) * 2);
+    g.fillStyle = 'rgba(20,24,16,' + (0.75 * al).toFixed(3) + ')';
+    g.fillText(n.text, n.x + 1, n.y - n.t * 10 + 1);
+    g.globalAlpha = al; g.fillStyle = n.color; g.fillText(n.text, n.x, n.y - n.t * 10); g.globalAlpha = 1;
+  }
+  // a quiet hint the first time: where the feed is
+  if (!fedCount && !carry) {
+    const al = 0.35 + Math.sin(t * 2.5) * 0.25;
+    g.fillStyle = 'rgba(255,245,215,' + al.toFixed(3) + ')'; g.font = '12px system-ui, sans-serif';
+    g.fillText('feed is kept here', 118, 516);
+  }
+  drawCarry(t);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt); draw(now);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize);
+addEventListener('pagehide', save);
+setInterval(save, 5000);
+resize();
+makeAnimals();
+load();
+showCount();
+// settle them first, so the preview shows them where they would be
+for (let i = 0; i < 200; i++) step(0.05);
+if (location.hash === '#fed') { for (const k in TROUGHS) TROUGHS[k].food = 1; for (let i = 0; i < 300; i++) step(0.05); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

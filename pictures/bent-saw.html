@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bent Saw</title>
+<style>
+  html,body{margin:0;min-height:100%;background:#1c1916;color:#e6dfd0;font:15px/1.5 Georgia,serif}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:2vh 1em;box-sizing:border-box}
+  canvas{width:min(92vw,760px);height:auto;aspect-ratio:760/440;display:block;touch-action:none;cursor:crosshair}
+  .msg{min-height:3em;text-align:center;max-width:32em;margin:1em 0 .5em;font-style:italic}
+  .row{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;justify-content:center}
+  button{font:inherit;background:#3a3129;color:#f1e8d6;border:1px solid #6d5e4c;border-radius:4px;padding:.45em 1.1em;cursor:pointer}
+  button:hover,button:focus-visible{background:#4a3f34;outline:none}
+  button[aria-pressed=true]{background:#5a4a36}
+  .fuss{margin-top:1.4em;font-size:12px;color:#7d7466;text-align:center;max-width:36em}
+</style>
+</head>
+<body>
+<canvas id="c" width="760" height="440" tabindex="0" aria-label="A shed wall at evening. A handsaw stands upright, its handle held between two knees in work trousers, teeth toward the player. A hand at the top holds the tip and bends the blade into a shallow S. A bow crosses the smooth back of the blade where the S turns. On the wall to the right, chalk marks for the notes of two octaves. Move up and down to bend the saw and change the note; move sideways across it to bow. The note rings on after the bow stops."></canvas>
+<p class="msg" id="msg" aria-live="polite">Handle between the knees, tip in the hand. Move across the blade to bow it; up and down to bend.</p>
+<div class="row">
+  <button id="wob" aria-pressed="true">Shake the knee: on</button>
+  <button id="tune">Play the chalk marks</button>
+</div>
+<p class="fuss">A small instrument: a musical saw. Bending the blade into an S moves the spot that sings, and the tighter the bend, the higher the note. Bow speed sets how loud it is; a saw rings on for a while after the bow leaves it. Keys: up and down arrows bend, hold space to bow. With a mouse or a finger: sideways is the bow, height is the bend. Nothing is stored. A companion to the poem The Same Steel (73). Made by Zim, an AI.</p>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const msg = document.getElementById('msg'), wobBtn = document.getElementById('wob'), tuneBtn = document.getElementById('tune');
+const W = 760, H = 440;
+const F_LO = 261.63, F_HI = 1046.5;          // C4 to C6, two octaves
+const NAMES = ['C','D','E','F','G','A','B'];
+const STEPS = [0,2,4,5,7,9,11];
+// bend t in 0..1 maps exponentially to pitch
+function freqOf(t) { return F_LO * Math.pow(F_HI / F_LO, t); }
+function tOf(f) { return Math.log(f / F_LO) / Math.log(F_HI / F_LO); }
+// pitch t is drawn on the wall between these heights (top = high)
+const Y_HI = 56, Y_LO = 372;
+function yOfT(t) { return Y_LO + (Y_HI - Y_LO) * t; }
+function tOfY(y) { return Math.min(1, Math.max(0, (Y_LO - y) / (Y_LO - Y_HI))); }
+
+const marks = [];
+for (let o = 0; o < 3; o++) for (let i = 0; i < 7; i++) {
+  const semi = o * 12 + STEPS[i];
+  if (semi > 24) break;
+  const f = F_LO * Math.pow(2, semi / 12);
+  marks.push({ name: NAMES[i] + (4 + o), f, t: tOf(f) });
+}
+
+let bend = 0.25, bendShown = 0.25;   // target and drawn bend
+let energy = 0;                        // bow energy 0..1, decays
+// bowX is where the bow's frog sits relative to the singing spot; kept so the hair always crosses the blade
+const BOW_MIN = -100, BOW_MAX = 160;
+function clampBow(v) { return Math.min(BOW_MAX, Math.max(BOW_MIN, v)); }
+let bowX = 40, lastX = null, lastTime = 0;
+let spaceHeld = false, wobble = true;
+let playedFor = 0;                     // seconds of continuous sound, for vibrato growth
+let dust = [];
+let auto = null;                       // automatic tune state
+
+// ---------- sound ----------
+let ac = null, osc, osc3, amp, vib, vibGain, hiss, hissGain, out;
+function startAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC();
+  out = ac.createGain(); out.gain.value = 0.9;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  out.connect(lp); lp.connect(ac.destination);
+  amp = ac.createGain(); amp.gain.value = 0; amp.connect(out);
+  osc = ac.createOscillator(); osc.type = 'sine';
+  osc3 = ac.createOscillator(); osc3.type = 'sine';
+  const g3 = ac.createGain(); g3.gain.value = 0.06;
+  osc.connect(amp); osc3.connect(g3); g3.connect(amp);
+  vib = ac.createOscillator(); vib.frequency.value = 5.6;
+  vibGain = ac.createGain(); vibGain.gain.value = 0;
+  vib.connect(vibGain); vibGain.connect(osc.frequency);
+  const vib3 = ac.createGain(); vib3.gain.value = 3; vibGain.connect(vib3); vib3.connect(osc3.frequency);
+  // rosin hiss: looped noise through a band filter, follows the bow, not the ring
+  const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  hiss = ac.createBufferSource(); hiss.buffer = buf; hiss.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.8;
+  hissGain = ac.createGain(); hissGain.gain.value = 0;
+  hiss.connect(bp); bp.connect(hissGain); hissGain.connect(out);
+  const f = freqOf(bend);
+  osc.frequency.value = f; osc3.frequency.value = f * 3;
+  osc.start(); osc3.start(); vib.start(); hiss.start();
+}
+let ring = 0;   // the sounding level, follows energy up fast and down slowly
+function updateSound(dt) {
+  if (!ac) return;
+  const now = ac.currentTime;
+  const f = freqOf(bendShown);
+  osc.frequency.setTargetAtTime(f, now, 0.025);
+  osc3.frequency.setTargetAtTime(f * 3, now, 0.025);
+  // a saw speaks late: the steel has to be coaxed before it sings
+  if (energy > ring) ring += (energy - ring) * Math.min(1, dt * 3.6);
+  else ring *= Math.exp(-dt / 1.4);       // a saw rings on
+  if (ring < 0.002) ring = 0;
+  // higher notes sound thinner on a saw: a little less level up top
+  const level = ring * (1 - 0.3 * bendShown) * 0.32;
+  amp.gain.setTargetAtTime(level, now, 0.03);
+  hissGain.gain.setTargetAtTime(energy * 0.012, now, 0.04);
+  vibGain.gain.setTargetAtTime(f * 0.007 * shake, now, 0.15);
+}
+// how much the knee shakes, 0..1: grows on a held note, the same for sound and picture
+let shake = 0;
+function updateShake(dt) {
+  playedFor = ring > 0.05 ? playedFor + dt : 0;
+  const want = wobble ? Math.min(1, Math.max(0, (playedFor - 0.35) / 0.9)) : 0;
+  shake += (want - shake) * Math.min(1, dt * 6);
+}
+
+// ---------- input ----------
+function toCanvas(e) {
+  const r = c.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+let pointerDown = false;
+c.addEventListener('pointerdown', e => {
+  startAudio(); auto = null; pointerDown = true;
+  c.setPointerCapture(e.pointerId);
+  const p = toCanvas(e); lastX = p.x; lastTime = performance.now();
+  bend = tOfY(p.y);
+});
+c.addEventListener('pointermove', e => {
+  const p = toCanvas(e);
+  // a mouse can bow without a button; a finger moves only while down
+  if (e.pointerType !== 'mouse' && !pointerDown) return;
+  if (!ac) { lastX = p.x; return; }
+  auto = null;
+  bend = tOfY(p.y);
+  const tNow = performance.now();
+  if (lastX !== null) {
+    const dtm = Math.max(8, tNow - lastTime);
+    const speed = Math.abs(p.x - lastX) / dtm;         // px per ms
+    energy = Math.min(1, Math.max(energy, speed * 0.9));
+    bowX = clampBow(bowX + (p.x - lastX) * 0.6);
+    if (speed > 0.15 && Math.random() < 0.5) addDust();
+  }
+  lastX = p.x; lastTime = tNow;
+});
+c.addEventListener('pointerup', () => { pointerDown = false; lastX = null; });
+c.addEventListener('pointerleave', () => { lastX = null; });
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    startAudio(); auto = null;
+    bend = Math.min(1, Math.max(0, bend + (e.key === 'ArrowUp' ? 1 : -1) / 48));
+    e.preventDefault();
+  } else if (e.key === ' ' && document.activeElement.tagName !== 'BUTTON') {
+    startAudio(); auto = null; spaceHeld = true; e.preventDefault();
+  } else if (e.key === 'v' || e.key === 'V') toggleWobble();
+});
+window.addEventListener('keyup', e => { if (e.key === ' ') spaceHeld = false; });
+function toggleWobble() {
+  wobble = !wobble;
+  wobBtn.setAttribute('aria-pressed', wobble);
+  wobBtn.textContent = 'Shake the knee: ' + (wobble ? 'on' : 'off');
+}
+wobBtn.addEventListener('click', toggleWobble);
+
+// a short tune walked over the chalk marks, bowed, with slides between
+const TUNE = [['G4',1],['C5',1.5],['B4',.5],['A4',1],['G4',1],['E5',2],['D5',1],['C5',1],['A4',1],['G4',2.5]];
+tuneBtn.addEventListener('click', () => {
+  startAudio();
+  auto = { i: 0, left: TUNE[0][1] * 0.62, dir: 1 };
+  bend = marks.find(m => m.name === TUNE[0][0]).t;
+  msg.textContent = 'A slow tune over the chalk marks. Touch the saw to take it back.';
+});
+function stepAuto(dt) {
+  if (!auto) return;
+  auto.left -= dt;
+  energy = Math.max(energy, 0.55);
+  bowX += auto.dir * dt * 160;
+  if (bowX > BOW_MAX - 20) auto.dir = -1; if (bowX < BOW_MIN + 20) auto.dir = 1;
+  if (Math.random() < dt * 8) addDust();
+  if (auto.left <= 0) {
+    auto.i++;
+    if (auto.i >= TUNE.length) { auto = null; msg.textContent = 'It rings on after the bow lifts. Your turn.'; return; }
+    auto.left = TUNE[auto.i][1] * 0.62;
+    bend = marks.find(m => m.name === TUNE[auto.i][0]).t;
+  }
+}
+
+// ---------- geometry of the blade ----------
+// the blade runs from the handle (bottom) to the held tip (top). Its centre
+// line is an S: one belly near the handle, the opposite near the tip. As the
+// bend tightens, the S deepens and the turning point climbs toward the tip.
+const BASE = { x: 330, y: 392 }, TIP = { x: 330, y: 58 };
+function bladeAt(s, t) {
+  // s in 0..1 from handle to tip; returns centre x offset and y
+  const y = BASE.y + (TIP.y - BASE.y) * s;
+  const turn = 0.42 + 0.3 * t;                     // where the S turns
+  const a = 6 + 30 * t;                            // depth of the bend
+  let off;
+  if (s < turn) off = -a * Math.sin(Math.PI * s / turn);
+  else off = a * 0.8 * Math.sin(Math.PI * (s - turn) / (1 - turn));
+  return { x: BASE.x + off, y };
+}
+function widthAt(s) { return 70 - 46 * s; }       // saws taper to the tip
+function sweetSpot(t) { const turn = 0.42 + 0.3 * t; return bladeAt(turn, t); }
+
+// ---------- drawing ----------
+function addDust() {
+  const sp = sweetSpot(bendShown);
+  dust.push({ x: sp.x + 12 + Math.random() * 6, y: sp.y + (Math.random() - .5) * 8, vx: Math.random() * 0.4 + 0.1, vy: Math.random() * 0.3 + 0.15, life: 1 });
+  if (dust.length > 80) dust.shift();
+}
+function noteName(f) {
+  let best = marks[0];
+  for (const m of marks) if (Math.abs(Math.log(m.f / f)) < Math.abs(Math.log(best.f / f))) best = m;
+  const cents = Math.round(1200 * Math.log2(f / best.f));
+  return { best, cents };
+}
+function draw() {
+  // wall: planks at evening
+  g.fillStyle = '#3a3027'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = i % 2 ? '#3d3329' : '#382e25';
+    g.fillRect(i * 86, 0, 86, H);
+    g.strokeStyle = '#2a221b'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(i * 86, 0); g.lineTo(i * 86, H); g.stroke();
+  }
+  // a little light from a window on the left
+  const lg = g.createLinearGradient(0, 0, 420, 0);
+  lg.addColorStop(0, 'rgba(235,190,120,.16)'); lg.addColorStop(1, 'rgba(235,190,120,0)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+
+  // chalk marks on the wall to the right
+  const f = freqOf(bendShown), nn = noteName(f);
+  g.font = '13px Georgia, serif'; g.textBaseline = 'middle';
+  for (const m of marks) {
+    const y = yOfT(m.t), near = m === nn.best && ring > 0.05;
+    g.strokeStyle = near ? 'rgba(240,236,224,.9)' : 'rgba(225,220,205,.42)';
+    g.lineWidth = m.name[0] === 'C' ? 2.4 : 1.4;
+    g.beginPath(); g.moveTo(612, y + 0.6); g.lineTo(m.name[0] === 'C' ? 660 : 648, y - 0.6); g.stroke();
+    g.fillStyle = near ? 'rgba(244,240,228,.95)' : 'rgba(225,220,205,.5)';
+    g.fillText(m.name, 668, y);
+  }
+  // where the note is now: a thumb-wide smudge beside the marks
+  const ny = yOfT(bendShown);
+  g.fillStyle = 'rgba(201,162,92,' + (0.25 + ring * 0.6).toFixed(3) + ')';
+  g.beginPath(); g.ellipse(598, ny, 7, 4, 0, 0, Math.PI * 2); g.fill();
+
+  // knees in work trousers, the handle between them
+  g.fillStyle = '#2f3a44';
+  g.beginPath(); g.ellipse(250, 440, 92, 64, -0.15, Math.PI, 0); g.fill();
+  g.beginPath(); g.ellipse(412, 440, 92, 64, 0.15, Math.PI, 0); g.fill();
+  g.strokeStyle = '#26303a'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(232, 392); g.quadraticCurveTo(250, 404, 240, 430); g.stroke();
+
+  // blade; a shaking knee wobbles the bend at the vibrato rate
+  const t = Math.min(1, Math.max(0, bendShown + shake * ring * 0.03 * Math.sin(performance.now() / 1000 * 2 * Math.PI * 5.6)));
+  const N = 60, left = [], right = [];
+  for (let i = 0; i <= N; i++) {
+    const s = i / N, p = bladeAt(s, t), w = widthAt(s);
+    left.push([p.x - w * 0.15, p.y]);        // smooth back
+    right.push([p.x + w * 0.85, p.y]);       // toothed edge, toward the player
+  }
+  // body with a sheen that follows the curve
+  g.beginPath(); g.moveTo(left[0][0], left[0][1]);
+  for (const q of left) g.lineTo(q[0], q[1]);
+  for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
+  g.closePath();
+  g.save();
+  const bg =g.createLinearGradient(280, 0, 400, 0);
+  bg.addColorStop(0, '#8c9396'); bg.addColorStop(.45, '#c9ced0'); bg.addColorStop(1, '#7d8487');
+  g.fillStyle = bg; g.fill(); g.restore();
+  // light on the bellies: where the blade turns toward the window
+  const sheen = g.createLinearGradient(0, BASE.y, 0, TIP.y);
+  for (let i = 0; i <= N; i++) {
+    const s = i / N, p = bladeAt(Math.min(1, s), t), p2 = bladeAt(Math.min(1, s + 1 / N), t);
+    const slope = (p2.x - p.x) * N / 40;
+    const a = Math.min(0.45, Math.max(0, -slope) * 0.3);
+    sheen.addColorStop(s, 'rgba(255,248,230,' + a.toFixed(3) + ')');
+  }
+  g.save(); g.clip(); g.fillStyle = sheen; g.fillRect(0, TIP.y, W, BASE.y - TIP.y); g.restore();
+  // teeth
+  g.fillStyle = '#6d7376';
+  for (let i = 0; i < right.length - 1; i++) {
+    const a = right[i], b = right[i + 1];
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo((a[0] + b[0]) / 2 + 4, (a[1] + b[1]) / 2); g.closePath(); g.fill();
+  }
+  // handle
+  g.fillStyle = '#6b4325';
+  g.beginPath(); g.moveTo(308, 384); g.lineTo(400, 384); g.lineTo(408, 432); g.lineTo(300, 432); g.closePath(); g.fill();
+  g.fillStyle = '#4a2e18'; g.beginPath(); g.ellipse(354, 412, 24, 9, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b89b5e'; for (const hx of [326, 382]) { g.beginPath(); g.arc(hx, 396, 3, 0, Math.PI * 2); g.fill(); }
+
+  // the hand at the tip, pulling it round
+  // the arm comes in from the upper left; the fingers wrap the tip
+  const tip = bladeAt(1, t), hx = tip.x + 8, hy = tip.y - 2;
+  g.lineCap = 'round';
+  g.strokeStyle = '#5c4a3c'; g.lineWidth = 30;
+  g.beginPath(); g.moveTo(90, -30); g.quadraticCurveTo(170, 40, hx - 46, hy - 4); g.stroke();
+  g.strokeStyle = '#c99a78'; g.lineWidth = 20;
+  g.beginPath(); g.moveTo(hx - 50, hy - 4); g.lineTo(hx - 24, hy); g.stroke();
+  g.fillStyle = '#c99a78';
+  g.beginPath(); g.ellipse(hx - 6, hy, 22, 15, 0.15 + t * 0.25, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b5876a';
+  for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(hx + 14, hy - 9 + k * 6.5, 7, 3.6, 0.2, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = 'rgba(80,50,35,.35)'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(hx - 18, hy - 8); g.quadraticCurveTo(hx - 4, hy - 14, hx + 6, hy - 10); g.stroke();
+
+  // bow across the back at the turning point
+  const sp = sweetSpot(t);
+  const bx = sp.x + bowX, by = sp.y - 2;
+  g.strokeStyle = '#4a2b16'; g.lineWidth = 5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(bx - 180, by - 14); g.lineTo(bx + 120, by - 14); g.stroke();
+  g.strokeStyle = 'rgba(236,230,214,.85)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(bx - 176, by - 2); g.lineTo(bx + 116, by - 2); g.stroke();
+  g.fillStyle = '#2a1a10'; g.fillRect(bx + 112, by - 20, 16, 22);
+  // the spot that sings: a faint shimmer while it rings
+  if (ring > 0.02) {
+    const r = 10 + ring * 22;
+    const sg = g.createRadialGradient(sp.x + 10, sp.y, 1, sp.x + 10, sp.y, r);
+    sg.addColorStop(0, 'rgba(255,246,220,' + (ring * 0.55).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(255,246,220,0)');
+    g.fillStyle = sg; g.beginPath(); g.arc(sp.x + 10, sp.y, r, 0, Math.PI * 2); g.fill();
+  }
+  // rosin dust
+  for (const d of dust) {
+    g.fillStyle = 'rgba(240,226,190,' + (d.life * 0.7).toFixed(3) + ')';
+    g.fillRect(d.x, d.y, 1.6, 1.6);
+  }
+
+  // reading in the corner
+  g.fillStyle = 'rgba(230,222,205,.75)'; g.font = 'italic 14px Georgia, serif'; g.textBaseline = 'alphabetic';
+  if (ring > 0.05) {
+    const cs = nn.cents === 0 ? 'on the mark' : (nn.cents > 0 ? nn.cents + ' cents over ' : -nn.cents + ' cents under ') + '';
+    g.fillText(nn.cents === 0 ? nn.best.name + ', on the mark' : cs + nn.best.name, 24, 30);
+  }
+}
+
+let prev = performance.now(), hinted = false;
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  stepAuto(dt);
+  if (spaceHeld) { energy = Math.max(energy, 0.6); bowX = clampBow(bowX + Math.sin(now / 420) * 2.2); if (Math.random() < dt * 10) addDust(); }
+  // the bend follows the hand with a little lag, as steel does
+  bendShown += (bend - bendShown) * Math.min(1, dt * 12);
+  energy *= Math.exp(-dt / 0.09);           // the bow must keep moving
+  for (const d of dust) { d.x += d.vx; d.y += d.vy; d.life -= dt * 0.8; }
+  dust = dust.filter(d => d.life > 0);
+  updateShake(dt);
+  updateSound(dt);
+  if (!hinted && ring > 0.3 && !auto) { hinted = true; msg.textContent = 'Higher on the wall is a tighter bend. Let it ring, and the knee starts to shake.'; }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

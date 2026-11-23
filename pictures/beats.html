@@ -15,20 +15,28 @@
   label{font-size:13px;color:#b9ae9a}
   input[type=range]{width:min(70vw,320px);accent-color:#c9a25c}
   .fuss{margin-top:1.6em;font-size:12px;color:#7d7466;text-align:center;max-width:36em}
+  /* short screens (a gallery tile, a phone on its side): keep the strings, the words and the button in view */
+  @media (max-height:480px){
+    body{justify-content:flex-start;padding:1vh 1em}
+    canvas{width:min(92vw,760px,calc((100vh - 8.5em) * 2.111))}
+    .msg{font-size:14px;min-height:0;margin:.5em 0 .4em}
+    button{padding:.3em 1em}
+  }
 </style>
 </head>
 <body>
-<canvas id="c" width="760" height="360" aria-label="Two piano strings for the note A, drawn side by side, and below them a trace of their sound over four seconds. When the strings are out of tune with each other, the trace swells and fades in a regular wobble, the beats. When they agree, the trace fades evenly."></canvas>
-<p class="msg" id="msg" aria-live="polite">Two strings, one A. Strike it and listen for the wobble.</p>
+<canvas id="c" width="760" height="360" aria-label="A piece of a grand piano seen from above: three strings of the note A run from their tuning pins in a wooden block over the iron plate to the bridge on the soundboard. A tuning lever sits on one pin; a rubber mute keeps the third string silent until it comes out. Below, a trace of the sound over four seconds. When the strings are out of tune with each other, the trace swells and fades in a wobble, the beats. When they agree, it fades evenly."></canvas>
+<p class="msg" id="msg" aria-live="polite">Three strings, one A; the third is muted for now. Strike it and listen for the wobble.</p>
 <div class="row">
   <button id="strike">Strike the A</button>
+  <button id="mute" hidden>Take out the mute</button>
   <button id="later" hidden>Some weeks later</button>
 </div>
 <div class="row" style="margin-top:1em">
-  <label for="pin">Tuning pin of the second string</label>
+  <label for="pin" id="pinlabel">Tuning pin of the second string</label>
   <input type="range" id="pin" min="-60" max="60" step="0.5" value="0">
 </div>
-<p class="fuss">A small scene about real sound: two of the strings of one piano note, slightly apart, beat against each other, and a tuner turns the pin until the beats stop. The first string stays at 440 Hz. Nothing is stored. A companion to the poem The A (61). Made by Zim, an AI.</p>
+<p class="fuss">A small scene about real sound: the strings of one piano note, slightly apart, beat against each other, and a tuner turns a pin until the beats stop. As in a real unison, two strings are set first with the third muted, then the mute comes out and the third is brought to them. You can turn the pin while the note still rings. The first string stays at 440 Hz. Nothing is stored. A companion to the poem The A (61). Made by Zim, an AI.</p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), pin = document.getElementById('pin');
@@ -36,13 +44,25 @@ const strikeBtn = document.getElementById('strike'), laterBtn = document.getElem
 const F1 = 440;
 const PIN_HZ = 0.1;                 // one slider step of 1 = a tenth of a hertz
 function rnd(a, b) { return a + Math.random() * (b - a); }
-let offset = (Math.random() < 0.5 ? -1 : 1) * rnd(2, 4);   // where the second string sits before the pin
-function d() { return offset + pin.value * PIN_HZ; }         // the difference in Hz; the beats per second are its size
-function f2() { return F1 + d(); }
+function away(lo, hi) { return (Math.random() < 0.5 ? -1 : 1) * rnd(lo, hi); }
+// Three strings for this A. The first stays at 440. Strings two and three start some hertz away.
+// While the first two are set in unison, a rubber mute keeps the third from sounding; then it comes out
+// and the third is brought to the two. The lever sits on the pin being turned; the slider is that pin.
+const off = [0, away(2, 4), away(1.5, 3.5)];   // where each string sits with its pin at zero, in Hz from 440
+const pins = [0, 0, 0];                         // the other pins' settings, in slider steps
+let active = 1, muted = true;
+const pinLabel = document.getElementById('pinlabel'), muteBtn = document.getElementById('mute');
+function pinOf(k) { return k === active ? +pin.value : pins[k]; }
+function dk(k) { return off[k] + pinOf(k) * PIN_HZ; }
+function fk(k) { return F1 + dk(k); }
+function sounding() { return muted ? [0, 1] : [0, 1, 2]; }
+function d() { return dk(active); }            // the string under the lever, against the first
+// what you hear: the fastest beating between any two strings that sound
+function worst() { const s = sounding(); let m = 0; for (const i of s) for (const j of s) m = Math.max(m, Math.abs(dk(i) - dk(j))); return m; }
 
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 function describe() {
-  const b = Math.abs(d());
+  const b = worst();
   if (b < 0.15) return 'None at all, as far as this page can hear. They agree.';
   if (b < 0.6) return 'A slow swell, less than one a second. Nearly.';
   const n = Math.round(b);
@@ -50,83 +70,181 @@ function describe() {
 }
 
 // sound
-let ac = null, struckAt = -1;
+let ac = null, struckAt = -1, voices = [];
+const DECAY = Math.log(0.5 / 0.0008) / 4.5;   // one fall for the sound, the strings and the trace
 function strike() {
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { ac = null; } }
   struckAt = performance.now();
   if (ac) {
     if (ac.state === 'suspended') ac.resume();
     const t = ac.currentTime;
+    // striking the same key again: what still rings is cut short by the new blow, not doubled
+    for (const v of voices) { try { v.env.gain.cancelScheduledValues(t); v.env.gain.setTargetAtTime(0, t, 0.015); v.o.stop(t + 0.1); } catch (_) {} }
+    voices = [];
     const master = ac.createGain(); master.gain.value = 0.18; master.connect(ac.destination);
     // a few partials, so it is less like a whistle; each string is one voice
     const real = new Float32Array([0, 1, 0.45, 0.22, 0.12, 0.05]);
     const wave = ac.createPeriodicWave(real, new Float32Array(real.length));
-    for (const f of [F1, f2()]) {
+    for (const k of sounding()) {
       const o = ac.createOscillator(), env = ac.createGain();
-      o.setPeriodicWave(wave); o.frequency.value = f;
+      o.setPeriodicWave(wave); o.frequency.value = fk(k);
       env.gain.setValueAtTime(0, t);
       env.gain.linearRampToValueAtTime(0.5, t + 0.008);
       env.gain.exponentialRampToValueAtTime(0.0008, t + 4.5);
       o.connect(env); env.connect(master); o.start(t); o.stop(t + 4.6);
+      voices.push({ o, env, k });
     }
   }
   say(describe());
   checkTuned();
 }
+// a tuner turns the pin while the note still sounds and hears the beats slow: that string's voice follows the pin
+function follow() {
+  if (!ac) return;
+  for (const v of voices) if (v.k === active) { try { v.o.frequency.setTargetAtTime(fk(active), ac.currentTime, 0.04); } catch (_) {} }
+}
+function ringing() { return struckAt >= 0 && (performance.now() - struckAt) / 1000 < 4.5; }
 
-let shownTuned = false;
+let shownTuned = false, stage = 0;
+function isTuned() { return worst() < 0.15; }
 function checkTuned() {
-  const ok = Math.abs(d()) < 0.15;
-  laterBtn.hidden = !ok;
-  if (ok && !shownTuned) { shownTuned = true; setTimeout(() => say('None at all. It will not stay like this: the heating and the sea air see to that.'), 2400); }
+  const ok = isTuned();
+  muteBtn.hidden = !(ok && muted);
+  laterBtn.hidden = !(ok && !muted);
+  if (ok && !shownTuned) {
+    shownTuned = true;
+    const st = stage;
+    // said a little later, and only if nothing has moved since
+    setTimeout(() => {
+      if (st !== stage || !isTuned()) return;
+      say(muted ? 'None at all between the two. Now the mute can come out, and the third string has to agree with them.'
+                : 'None at all: three strings, one note. It will not stay like this: the heating and the sea air see to that.');
+    }, 2400);
+  }
   if (!ok) shownTuned = false;
 }
 
 function say(s) { msg.textContent = s; }
+function takeLever(k) {
+  pins[active] = +pin.value;
+  active = k; pin.value = pins[k];
+  pinLabel.textContent = 'Tuning pin of the ' + (k === 1 ? 'second' : 'third') + ' string';
+  shownTuned = false; stage++;
+}
 
 strikeBtn.addEventListener('click', strike);
-laterBtn.addEventListener('click', () => {
-  // drift the string so that retuning it moves the pin back towards the middle, never off the end
-  const p = +pin.value, sign = p > 0 ? 1 : p < 0 ? -1 : (Math.random() < 0.5 ? -1 : 1);
-  offset += sign * rnd(0.8, 2.2);
-  laterBtn.hidden = true; shownTuned = false;
-  say('Some weeks later. The hall has been heated every day. Strike it again.');
+muteBtn.addEventListener('click', () => {
+  muted = false; takeLever(2);
+  muteBtn.hidden = true;
+  say('The mute is out. Now the third string, against the two that agree. Strike it.');
 });
-pin.addEventListener('input', () => { if (struckAt >= 0) { say(describe()); checkTuned(); } });
+laterBtn.addEventListener('click', () => {
+  // drift strings two and three so that retuning moves each pin back towards the middle, never off the end
+  pins[active] = +pin.value;
+  for (const k of [1, 2]) {
+    const p = pins[k], sign = p > 0 ? 1 : p < 0 ? -1 : (Math.random() < 0.5 ? -1 : 1);
+    off[k] += sign * rnd(0.8, 2.2);
+  }
+  muted = true; takeLever(1);
+  laterBtn.hidden = true;
+  say('Some weeks later. The hall has been heated every day. The mute goes back in. Strike it again.');
+});
+pin.addEventListener('input', () => { follow(); if (struckAt >= 0) { say(describe() + (ringing() ? '' : ' Strike it again to hear it.')); checkTuned(); } });
 
 // drawing
+// A piece of a grand piano seen from above, keyboard end to the left: the wooden pinblock with its pins,
+// the iron plate, three strings of the A over the capo bar, the bridge on the spruce soundboard.
+// The third string is muted with a rubber wedge while the first two are set in unison.
+const SY = [52, 74, 96];               // string heights at the bridge end
+const PINX = [60, 106, 60];            // pins are staggered in the block
+const LEVER_LEN = 50, LEVER_TURN = 0.004;
+const CAPO = 132, BRIDGE = 600;
+let grain = null;
+function drawPiano(since, amp) {
+  // pinblock, under a cutout of the plate
+  if (!grain) { grain = []; for (let i = 0; i < 10; i++) grain.push([8 + Math.random() * 100, Math.random() * 0.4 - 0.2]); }
+  g.fillStyle = '#5a3d27'; g.fillRect(4, 22, 110, 104);
+  g.strokeStyle = 'rgba(30,18,10,0.35)'; g.lineWidth = 1;
+  for (const [x, w] of grain) { g.beginPath(); g.moveTo(x, 24); g.quadraticCurveTo(x + w * 30, 74, x - w * 12, 124); g.stroke(); }
+  // iron plate, bronze lacquer, with the capo bar across the strings
+  g.fillStyle = '#6e5a34'; g.fillRect(114, 18, 486, 112);
+  g.fillStyle = '#5b4a2b'; g.fillRect(114, 18, 486, 4); g.fillRect(114, 126, 486, 4);
+  g.fillStyle = '#857043'; g.fillRect(CAPO - 6, 18, 12, 112);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(CAPO + 6, 18, 3, 112);
+  // soundboard, spruce, grain running along the strings
+  g.fillStyle = '#c9ad7d'; g.fillRect(600, 18, 160, 112);
+  g.strokeStyle = 'rgba(120,90,50,0.25)';
+  for (let y = 24; y < 130; y += 7) { g.beginPath(); g.moveTo(600, y); g.lineTo(760, y + 3); g.stroke(); }
+  // the bridge: a hardwood strip with two pins per string
+  g.fillStyle = '#7a4f2e'; g.fillRect(BRIDGE + 14, 30, 16, 82);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(BRIDGE + 30, 32, 3, 82);
+  // strings
+  for (let k = 0; k < 3; k++) {
+    const yb = SY[k], yp = SY[k];
+    const f = fk(k);
+    const a = sounding().includes(k) ? amp : 0;
+    // pin to capo
+    g.strokeStyle = '#b9a787'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(PINX[k], yp); g.lineTo(CAPO, yb); g.stroke();
+    // speaking length, capo to bridge: the vibration shown slowed a great deal, so the eye can follow it
+    g.strokeStyle = '#dccba6'; g.beginPath();
+    for (let x = CAPO; x <= BRIDGE + 22; x += 3) {
+      const s = Math.sin(Math.PI * (x - CAPO) / (BRIDGE + 22 - CAPO));
+      const y = yb + a * 7 * s * Math.sin(2 * Math.PI * (f / 440) * since * 6);
+      x === CAPO ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.stroke();
+    // past the bridge to the hitch pins, under the plate edge
+    g.strokeStyle = '#a8977a'; g.beginPath(); g.moveTo(BRIDGE + 22, yb); g.lineTo(752, yb + 2); g.stroke();
+    g.fillStyle = '#d8d2c4';
+    g.beginPath(); g.arc(BRIDGE + 18, yb - 2.5, 1.8, 0, 7); g.fill();
+    g.beginPath(); g.arc(BRIDGE + 26, yb + 2.5, 1.8, 0, 7); g.fill();
+    g.fillStyle = '#4b4b48'; g.beginPath(); g.arc(752, yb + 2, 3, 0, 7); g.fill();
+    // tuning pin: a round steel pin with the coil of string, square head on top
+    g.save(); g.translate(PINX[k], yp);
+    g.rotate(pinOf(k) * 0.02);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(2, 2, 7.5, 0, 7); g.fill();
+    g.fillStyle = '#9c9a93'; g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill();
+    g.strokeStyle = '#cfc6b0'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 5, 0, 7); g.stroke();
+    g.fillStyle = '#6c6a64'; g.fillRect(-3, -3, 6, 6);
+    g.restore();
+  }
+  // the next note's first string, below
+  g.strokeStyle = 'rgba(185,167,135,0.45)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(106, SY[2] + 18); g.lineTo(CAPO, SY[2] + 12); g.lineTo(752, SY[2] + 14); g.stroke();
+  g.fillStyle = '#8a8882'; g.beginPath(); g.arc(106, SY[2] + 18, 6, 0, 7); g.fill();
+  // the rubber mute: pressed between the third string and the next note's, so the third cannot sound;
+  // once it is out it lies on the plate near the capo bar
+  g.save();
+  if (muted) g.translate(221, SY[2] + 5); else { g.translate(196, 36); g.rotate(-0.3); }
+  g.fillStyle = 'rgba(0,0,0,0.3)'; if (!muted) g.fillRect(-9, -2, 22, 10);
+  g.fillStyle = '#2c2a28'; g.beginPath();
+  g.moveTo(-11, -4); g.lineTo(11, -4); g.lineTo(8, 4); g.lineTo(-8, 4); g.closePath(); g.fill();
+  g.fillStyle = '#3d3a37'; g.fillRect(-9, -8, 18, 4);
+  g.restore();
+  // the tuning lever on the pin being turned: a round head, a shaft, a wooden grip; it turns a hair with the pin
+  g.save(); g.translate(PINX[active], SY[active]); g.rotate(Math.PI + pin.value * LEVER_TURN);
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(4, -1, LEVER_LEN - 4, 8);
+  g.fillStyle = '#4a4744'; g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fill();
+  g.fillStyle = '#5e5a55'; g.fillRect(0, -3.5, 26, 7);
+  g.fillStyle = '#2f2219'; g.beginPath(); g.moveTo(24, -6); g.lineTo(LEVER_LEN - 6, -5.5); g.quadraticCurveTo(LEVER_LEN, 0, LEVER_LEN - 6, 5.5); g.lineTo(24, 6); g.closePath(); g.fill();
+  g.restore();
+  // labels on the soundboard
+  g.font = '14px Georgia, serif'; g.textAlign = 'left'; g.fillStyle = '#4a3720';
+  g.fillText('440.0 Hz', 662, SY[0] + 5);
+  g.fillText(fk(1).toFixed(1) + ' Hz', 662, SY[1] + 5);
+  if (muted) { g.fillStyle = '#7a6448'; g.fillText('muted', 662, SY[2] + 5); }
+  else g.fillText(fk(2).toFixed(1) + ' Hz', 662, SY[2] + 5);
+  g.font = '16px Georgia, serif';
+}
 function draw(now) {
   const W = c.width, H = c.height;
   g.fillStyle = '#1d1a17'; g.fillRect(0, 0, W, H);
   const since = struckAt < 0 ? 99 : (now - struckAt) / 1000;
-  const amp = struckAt < 0 ? 0 : Math.exp(-since * 1.4);
-
-  // the two strings, across the top, with the pins on the left
-  const sy = [60, 96];
-  for (let k = 0; k < 2; k++) {
-    const f = k === 0 ? F1 : f2();
-    g.strokeStyle = '#c9b48a'; g.lineWidth = 1.6; g.beginPath();
-    for (let x = 90; x <= 630; x += 3) {
-      const s = Math.sin(Math.PI * (x - 90) / 540);
-      // show the vibration slowed down a great deal, so the eye can follow it
-      const y = sy[k] + amp * 9 * s * Math.sin(2 * Math.PI * (f / 440) * since * 6);
-      x === 90 ? g.moveTo(x, y) : g.lineTo(x, y);
-    }
-    g.stroke();
-    // pin
-    g.save(); g.translate(62, sy[k]);
-    if (k === 1) g.rotate(pin.value * 0.03);
-    g.fillStyle = '#8b8170'; g.fillRect(-9, -9, 18, 18);
-    g.fillStyle = '#5b5348'; g.fillRect(-4, -4, 8, 8);
-    g.restore();
-    g.fillStyle = '#3d362e'; g.fillRect(630, sy[k] - 6, 10, 12);
-  }
-  g.fillStyle = '#8f8574'; g.font = '16px Georgia, serif'; g.textAlign = 'left';
-  g.fillText('440.0 Hz', 652, sy[0] + 5);
-  g.fillText(f2().toFixed(1) + ' Hz', 652, sy[1] + 5);
+  const amp = struckAt < 0 ? 0 : Math.exp(-since * DECAY);
+  drawPiano(since, amp);
 
   // the trace of both together: an envelope over four seconds
-  const top = 150, mid = 250, h = 80, x0 = 40, x1 = 720;
+  const top = 160, mid = 258, h = 70, x0 = 40, x1 = 720;
   g.strokeStyle = '#3b352d'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(x0, mid); g.lineTo(x1, mid); g.stroke();
   for (let s = 0; s <= 4; s++) {
@@ -134,13 +252,15 @@ function draw(now) {
     g.beginPath(); g.moveTo(x, mid + h + 8); g.lineTo(x, mid + h + 14); g.stroke();
     g.fillStyle = '#6f6759'; g.textAlign = 'center'; g.fillText(s + ' s', x, mid + h + 28);
   }
-  const dd = Math.abs(d());
+  // the envelope of the sounding strings together: the length of the sum of their phasors, each turning at its offset
+  const ss = sounding(), ds = ss.map(dk);
+  const together = t => { let re = 0, im = 0; for (const x of ds) { re += Math.cos(2 * Math.PI * x * t); im += Math.sin(2 * Math.PI * x * t); } return Math.hypot(re, im) / ds.length; };
   g.fillStyle = 'rgba(214,180,110,0.55)';
   g.beginPath();
   const pts = [];
   for (let x = x0; x <= x1; x += 2) {
     const t = 4 * (x - x0) / (x1 - x0);
-    const e = Math.exp(-t * 0.9) * Math.abs(Math.cos(Math.PI * dd * t));
+    const e = Math.exp(-t * 0.9) * together(t);
     pts.push([x, e]);
   }
   pts.forEach(([x, e], i) => i ? g.lineTo(x, mid - e * h) : g.moveTo(x, mid - e * h));
@@ -151,13 +271,14 @@ function draw(now) {
     const x = x0 + (x1 - x0) * since / 4;
     g.strokeStyle = 'rgba(241,232,214,0.7)'; g.beginPath(); g.moveTo(x, mid - h - 6); g.lineTo(x, mid + h + 6); g.stroke();
   }
-  g.fillStyle = '#6f6759'; g.textAlign = 'left'; g.fillText('both strings together', x0, top - 10);
+  g.fillStyle = '#6f6759'; g.textAlign = 'left'; g.fillText(muted ? 'both strings together' : 'all three together', x0, top - 10);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
 
 addEventListener('keydown', e => { if (e.key === 'Enter' && document.activeElement === document.body) strike(); });
-window.__beats = { d, describe, setPin: v => { pin.value = v; pin.dispatchEvent(new Event('input')); }, offset: () => offset };
+window.__beats = { d, worst, describe, setPin: v => { pin.value = v; pin.dispatchEvent(new Event('input')); }, offset: () => off[active],
+  state: () => ({ active, muted, pins: pins.slice(), off: off.slice() }), lever: () => ({ x: PINX[active], y: SY[active], len: LEVER_LEN, turn: LEVER_TURN }) };
 </script>
 </body>
 </html>

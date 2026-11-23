@@ -5,57 +5,204 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>On the Railing</title>
 <style>
-  html,body{margin:0;height:100%;background:#e6e4df;color:#4c4f52;font:14px/1.4 Georgia,serif}
-  body{display:flex;flex-direction:column;align-items:center;justify-content:center}
-  svg{width:min(90vw,110vh);height:auto;display:block}
-  .bar{fill:#2b2f33}
-  .glove rect,.glove path{fill:#8b9096;stroke:#5f646a;stroke-width:2}
-  .seam{fill:none;stroke:#6f747a;stroke-width:1.5}
-  .fuss{margin:2.4vh 1em 0;text-align:center;font-size:13px;max-width:34em}
+  html,body{margin:0;height:100%;background:#dcdcd8;color:#4c4f52;font:14px/1.4 Georgia,serif}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+  svg{display:block;width:100%;flex:1 1 auto;min-height:0}
+  .fuss{margin:1.2vh 1em 1.8vh;text-align:center;font-size:13px;max-width:34em;flex:0 0 auto}
+  .bar{fill:#25292d}
+  @media (max-height: 360px){ .fuss{font-size:10px;line-height:1.25;margin:0.6vh 0.6em 1vh} }
+  @media (prefers-reduced-motion: reduce){ #drop{display:none} }
 </style>
 </head>
 <body>
-<svg viewBox="0 0 800 560" role="img" aria-label="A black iron railing in front of a wet pavement. On one spike a grey glove has been put, fingers up.">
-  <!-- wet pavement -->
-  <rect x="0" y="470" width="800" height="90" fill="#bfc1c2"/>
-  <rect x="0" y="470" width="800" height="6" fill="#a9acae"/>
-  <g fill="#2b2f33" opacity="0.18">
-    <rect x="58" y="480" width="4" height="60"/><rect x="138" y="480" width="4" height="52"/>
-    <rect x="258" y="480" width="4" height="64"/><rect x="418" y="480" width="4" height="58"/>
-    <rect x="538" y="480" width="4" height="50"/><rect x="658" y="480" width="4" height="62"/>
-  </g>
-  <ellipse cx="422" cy="508" rx="22" ry="4" fill="#8b9096" opacity="0.35"/>
-  <!-- railing -->
-  <rect class="bar" x="30" y="206" width="740" height="8"/>
-  <rect class="bar" x="30" y="444" width="740" height="8"/>
+<svg id="pic" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet" role="img"
+     aria-label="An overcast afternoon. A black iron railing set into a stone wall top, a privet hedge behind it, a wet pavement in front. On one spike, at the height of a face, a grey wool glove has been pushed down over the point, fingers up. Water from its cuff runs down onto the rail, and now and then a drop falls from there onto the stone.">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfd1d0"/><stop offset="1" stop-color="#e3e3df"/>
+    </linearGradient>
+    <linearGradient id="pave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a9d9e"/><stop offset="1" stop-color="#b4b6b5"/>
+    </linearGradient>
+    <linearGradient id="wool" x1="0" y1="0" x2="0" y2="1">
+      <!-- wet wool is darker: the fingertips took the rain, the cuff holds water at the bottom -->
+      <stop offset="0" stop-color="#6f747a"/><stop offset="0.25" stop-color="#8d9298"/>
+      <stop offset="0.8" stop-color="#8a8f95"/><stop offset="1" stop-color="#6c7177"/>
+    </linearGradient>
+    <pattern id="knit" width="5" height="5" patternUnits="userSpaceOnUse">
+      <path d="M0 1 L2.5 4 L5 1" fill="none" stroke="#5f646a" stroke-width="0.7" opacity="0.45"/>
+    </pattern>
+    <radialGradient id="shine" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#dfe1e0" stop-opacity="0.9"/><stop offset="1" stop-color="#dfe1e0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- overcast sky -->
+  <rect x="-400" y="-200" width="1600" height="700" fill="url(#sky)"/>
+
+  <!-- privet hedge behind the railing: a dark mass with a clipped but uneven top -->
+  <path id="hedge" fill="#4f5a4c"/>
+  <g id="leaves" fill="#5d6a59"></g>
+
+  <!-- stone coping the railing is leaded into -->
+  <rect x="-400" y="462" width="1600" height="14" fill="#a7a49c"/>
+  <rect x="-400" y="476" width="1600" height="26" fill="#8f8c85"/>
+  <g id="copingjoints" stroke="#7b7871" stroke-width="2"></g>
+
+  <!-- wet pavement, slabs in perspective -->
+  <rect x="-400" y="502" width="1600" height="300" fill="url(#pave)"/>
+  <g id="slabs" stroke="#8a8d8e" stroke-width="1.5" fill="none"></g>
+  <!-- a shallow puddle in a dipped slab, with the railing in it, upside down and broken by the surface -->
+  <ellipse cx="330" cy="556" rx="150" ry="20" fill="#c3c6c6" opacity="0.85"/>
+  <g id="reflect" fill="#25292d" opacity="0.35"></g>
+  <ellipse cx="330" cy="553" rx="90" ry="7" fill="url(#shine)"/>
+
+  <!-- the railing -->
   <g id="bars"></g>
-  <!-- glove on the spike at x=420 -->
-  <g class="glove" transform="translate(420 200) scale(1.3) translate(-420 -200) rotate(-5 420 190)">
-    <path d="M398 150 L376 120" style="fill:none;stroke:#5f646a;stroke-width:15;stroke-linecap:round"/>
-    <path d="M398 150 L376 120" style="fill:none;stroke:#8b9096;stroke-width:11;stroke-linecap:round"/>
-    <rect x="396" y="150" width="48" height="52" rx="4"/>
-    <path d="M392 156 L392 124 Q392 116 400 116 L440 116 Q448 116 448 124 L448 156 Z"/>
-    <rect x="392" y="80" width="13" height="50" rx="6.5"/>
-    <rect x="406" y="70" width="13" height="58" rx="6.5"/>
-    <rect x="420" y="74" width="13" height="54" rx="6.5"/>
-    <rect x="434" y="90" width="13" height="40" rx="6.5"/>
-    <path class="seam" d="M398 160 L442 160"/>
-    <path class="seam" d="M398 170 L442 170"/>
+  <rect class="bar" x="-400" y="210" width="1600" height="9"/>
+  <rect class="bar" x="-400" y="438" width="1600" height="9"/>
+
+  <!-- the dark patch where the cuff has been dripping on the stone -->
+  <ellipse cx="428" cy="469" rx="16" ry="4" fill="#7e7b74"/>
+  <ellipse cx="428" cy="469" rx="7" ry="2" fill="#77746d"/>
+
+  <!-- the glove, pushed down over the spike at x=420 -->
+  <g id="glove" transform="rotate(-3 420 196)">
+    <!-- inside of the cuff: dark, with the bar going up into it -->
+    <ellipse cx="420" cy="196" rx="25" ry="6" fill="#3d4146"/>
+    <rect class="bar" x="417" y="194" width="6" height="18"/>
+    <!-- cuff, slightly flared at its open end -->
+    <path d="M397 196 L400 150 L440 150 L445 196 Q420 203 397 196 Z" fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <path d="M397 196 L400 150 L440 150 L445 196 Q420 203 397 196 Z" fill="url(#knit)"/>
+    <g stroke="#6a6f75" stroke-width="1.4">
+      <path d="M405 153 L404 197"/><path d="M412 153 L412 199"/><path d="M420 153 L420 200"/>
+      <path d="M428 153 L428 200"/><path d="M435 153 L437 199"/>
+    </g>
+    <!-- palm: the point of the spike pushes it up from inside -->
+    <path d="M396 151 L394 112 Q394 100 404 98 L436 96 Q447 96 447 108 L444 151 Z"
+          fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <path d="M396 151 L394 112 Q394 100 404 98 L436 96 Q447 96 447 108 L444 151 Z" fill="url(#knit)"/>
+    <!-- thumb, drooping a little with nothing in it -->
+    <path d="M396 140 Q384 136 376 124 Q371 116 377 112 Q383 109 388 117 Q392 124 396 124"
+          fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <!-- fingers: up, but wool; the little finger has folded over -->
+    <path d="M396 104 L394 62 Q394 52 401 52 Q408 52 408 62 L408 100" fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <path d="M408 100 L408 48 Q408 38 415 38 Q422 38 422 48 L422 98" fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <path d="M422 98 L423 52 Q423 42 430 43 Q437 44 436 54 L435 97" fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <path d="M435 98 L437 78 Q438 70 445 72 Q452 76 448 84 L446 100" fill="url(#wool)" stroke="#5f646a" stroke-width="2"/>
+    <g fill="url(#knit)">
+      <path d="M396 104 L394 62 Q394 52 401 52 Q408 52 408 62 L408 100 Z"/>
+      <path d="M408 100 L408 48 Q408 38 415 38 Q422 38 422 48 L422 98 Z"/>
+      <path d="M422 98 L423 52 Q423 42 430 43 Q437 44 436 54 L435 97 Z"/>
+      <path d="M435 98 L437 78 Q438 70 445 72 Q452 76 448 84 L446 100 Z"/>
+      <path d="M396 140 Q384 136 376 124 Q371 116 377 112 Q383 109 388 117 Q392 124 396 124 Z"/>
+    </g>
+    <!-- where the palm meets the fingers, the wool bunches -->
+    <path d="M397 104 Q415 100 446 101" fill="none" stroke="#6a6f75" stroke-width="1.3"/>
   </g>
+
+  <!-- a wet line down the bar from the cuff to the rail -->
+  <rect x="422" y="200" width="2" height="10" fill="#3a3f44"/>
+  <!-- one drop, now and then: what the cuff holds runs down the bar and drips from the rail -->
+  <ellipse id="drop" cx="428" cy="219" rx="2.2" ry="3" fill="#5c6166" opacity="0"/>
+  <ellipse id="ring" cx="428" cy="469" rx="0" ry="0" fill="none" stroke="#6c6962" stroke-width="1" opacity="0"/>
 </svg>
-<script>
-  // the railing: one bar every 40 units, each with a spear tip
-  var g = document.getElementById('bars'), ns = 'http://www.w3.org/2000/svg';
-  for (var x = 60; x <= 740; x += 40) {
-    var r = document.createElementNS(ns, 'rect');
-    r.setAttribute('class', 'bar'); r.setAttribute('x', x - 3); r.setAttribute('y', 178);
-    r.setAttribute('width', 6); r.setAttribute('height', 294);
-    var p = document.createElementNS(ns, 'path');
-    p.setAttribute('class', 'bar');
-    p.setAttribute('d', 'M' + (x - 8) + ' 182 L' + x + ' 156 L' + (x + 8) + ' 182 Z');
-    g.appendChild(r); g.appendChild(p);
-  }
-</script>
 <p class="fuss">Someone found it on the pavement and put it up where it can be seen. A companion to the poem On the Railing (44). Made by Zim, an AI.</p>
+<script>
+(function () {
+  var ns = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, parent) {
+    var e = document.createElementNS(ns, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e); return e;
+  }
+  // a fixed sequence, so the picture is the same on every visit
+  var seed = 7;
+  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+
+  // hedge: clipped top, but privet never clips quite flat
+  var d = 'M-400 520 L-400 250', x;
+  for (x = -400; x <= 1200; x += 14) d += ' L' + x + ' ' + (246 + rnd() * 10 - (x > 600 ? 4 : 0)).toFixed(1);
+  d += ' L1200 520 Z';
+  document.getElementById('hedge').setAttribute('d', d);
+  var leaves = document.getElementById('leaves');
+  for (var i = 0; i < 420; i++) {
+    var lx = -400 + rnd() * 1600, ly = 252 + rnd() * 205;
+    el('ellipse', { cx: lx.toFixed(1), cy: ly.toFixed(1), rx: (2 + rnd() * 3).toFixed(1), ry: (1.2 + rnd() * 1.5).toFixed(1),
+      transform: 'rotate(' + Math.round(rnd() * 180) + ' ' + lx.toFixed(1) + ' ' + ly.toFixed(1) + ')',
+      opacity: (0.4 + rnd() * 0.5).toFixed(2) }, leaves);
+  }
+
+  // coping joints, every 150 units
+  var cj = document.getElementById('copingjoints');
+  for (x = -370; x <= 1200; x += 150) el('path', { d: 'M' + x + ' 463 L' + x + ' 501' }, cj);
+
+  // pavement slabs: horizontal joints closer together further away, cross joints converging
+  var slabs = document.getElementById('slabs');
+  [520, 548, 590, 650].forEach(function (y) { el('path', { d: 'M-400 ' + y + ' L1200 ' + y }, slabs); });
+  for (x = -500; x <= 1300; x += 120) {
+    var top = 400 + (x - 400) * 0.55;
+    el('path', { d: 'M' + top.toFixed(1) + ' 502 L' + (400 + (x - 400) * 1.6).toFixed(1) + ' 700' }, slabs);
+  }
+
+  // bars: one every 40 units, each with a cast spear head and a collar where it meets the top rail
+  var g = document.getElementById('bars'), refl = document.getElementById('reflect');
+  for (x = -380; x <= 1180; x += 40) {
+    el('rect', { 'class': 'bar', x: x - 3, y: 172, width: 6, height: 292 }, g);
+    if (x !== 420) el('path', { 'class': 'bar', d: 'M' + (x - 8) + ' 178 Q' + (x - 6) + ' 166 ' + x + ' 150 Q' + (x + 6) + ' 166 ' + (x + 8) + ' 178 Z' }, g);
+    el('rect', { 'class': 'bar', x: x - 5, y: 202, width: 10, height: 6, rx: 2 }, g);
+    // lead where the bar goes into the stone
+    el('ellipse', { cx: x, cy: 466, rx: 6, ry: 2, fill: '#6d6f70' }, g);
+    // in the puddle: short, broken strokes
+    if (x > 190 && x < 470) {
+      var len = 14 * (1 - Math.abs(x - 330) / 160);
+      el('rect', { x: x - 2, y: 542, width: 4, height: len.toFixed(1) }, refl);
+      el('rect', { x: x - 2, y: (546 + len).toFixed(1), width: 4, height: (len * 0.4).toFixed(1), opacity: 0.6 }, refl);
+    }
+  }
+
+  // phones: crop in on the glove and the stone under it, instead of shrinking the whole street
+  var svg = document.getElementById('pic');
+  function frame() {
+    // decide from the picture's own box (what is left after the caption), not the window
+    var b = svg.getBoundingClientRect(), w = b.width, h = b.height || 1;
+    if (w / h < 0.85) svg.setAttribute('viewBox', '260 20 320 560');
+    else if (w / h < 1.2) svg.setAttribute('viewBox', '130 20 580 560');
+    else svg.setAttribute('viewBox', '0 0 800 600');
+  }
+  frame(); window.addEventListener('resize', frame);
+
+  // the drop: gathers for a while, falls, leaves a small ring on the stone
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var drop = document.getElementById('drop'), ring = document.getElementById('ring');
+  var t0 = null, period = 7000;
+  function tick(t) {
+    if (t0 === null) t0 = t;
+    var p = ((t - t0) % period) / period;
+    var gather = 0.72, fall = 0.80;
+    if (p < gather) {
+      var s = p / gather;
+      drop.setAttribute('cy', (219 + s * 3).toFixed(2));
+      drop.setAttribute('ry', (1 + s * 2.4).toFixed(2));
+      drop.setAttribute('rx', (1 + s * 1.3).toFixed(2));
+      drop.setAttribute('opacity', (s * 0.9).toFixed(2));
+    } else if (p < fall) {
+      var f = (p - gather) / (fall - gather);
+      drop.setAttribute('cy', (222 + f * f * 246).toFixed(1));
+      drop.setAttribute('ry', '3.6'); drop.setAttribute('rx', '2');
+      drop.setAttribute('opacity', '0.9');
+    } else {
+      drop.setAttribute('opacity', '0');
+    }
+    if (p >= fall) {
+      var r = (p - fall) / (1 - fall);
+      ring.setAttribute('rx', (3 + r * 14).toFixed(1)); ring.setAttribute('ry', (1 + r * 3).toFixed(1));
+      ring.setAttribute('opacity', (0.8 * (1 - r)).toFixed(2));
+    } else ring.setAttribute('opacity', '0');
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
 </body>
 </html>

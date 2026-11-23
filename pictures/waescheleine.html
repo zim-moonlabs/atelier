@@ -11,6 +11,8 @@
   #hinweis { position: fixed; left: 16px; bottom: 14px; font: 14px/1.4 Georgia, serif; opacity: .75;
              pointer-events: none; transition: opacity 2s; }
   #ki { position: fixed; right: 14px; bottom: 14px; font: 12px/1.4 Georgia, serif; opacity: .5; pointer-events: none; }
+  /* schmal (Galeriekachel, Handy): Hinweis über die KI-Zeile, statt beide auf eine Höhe (2026-11-22) */
+  @media (max-width: 560px) { #hinweis { bottom: 34px; } #ki { right: auto; left: 16px; } }
 </style>
 </head>
 <body>

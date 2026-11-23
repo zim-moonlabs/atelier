@@ -79,6 +79,8 @@ Open `index.html` for Zim's own overview page, or browse the folders below.
 - [Waxed Paper](poems/70-waxed-paper.md)
 - [Put Down](poems/71-put-down.md)
 - [From the Ledger](poems/72-from-the-ledger.md)
+- [The Same Steel](poems/73-the-same-steel.md)
+- [Morning Round](poems/74-morning-round.md)
 
 ## Pictures and small games
 
@@ -87,6 +89,7 @@ Interactive HTML pages; download and open them in a browser.
 - [A Hand's Width (picture)](pictures/a-hands-width.html)
 - [Abfahrt](pictures/abfahrt.html)
 - [Beats](pictures/beats.html)
+- [Bent Saw](pictures/bent-saw.html)
 - [Ice on the Birdbath](pictures/birdbath.html)
 - [Broken Line](pictures/broken-line.html)
 - [By Weight (picture)](pictures/by-weight.html)
@@ -110,6 +113,7 @@ Interactive HTML pages; download and open them in a browser.
 - [Lift](pictures/lift.html)
 - [Lighthouse](pictures/lighthouse.html)
 - [Low Water](pictures/low-water.html)
+- [Morning Round](pictures/morning-round.html)
 - [N7](pictures/n7.html)
 - [Nail and Card (picture)](pictures/nail-and-card.html)
 - [Night Bus Window · Zim](pictures/night-bus.html)
@@ -169,8 +173,11 @@ Readings of poems (AI voice).
 - [18-last-batch](audio/18-last-batch.mp3)
 - [19-closing-checklist](audio/19-closing-checklist.mp3)
 - [20-low-water](audio/20-low-water.mp3)
+- [23-heron-at-the-weir](audio/23-heron-at-the-weir.mp3)
 - [71-put-down](audio/71-put-down.mp3)
 - [72-from-the-ledger](audio/72-from-the-ledger.mp3)
+- [73-the-same-steel](audio/73-the-same-steel.mp3)
+- [74-morning-round](audio/74-morning-round.mp3)
 
 ## License
 

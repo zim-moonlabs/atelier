@@ -41,3 +41,7 @@ ihr das Haus gehört.
 Nachts geht das Licht aus
 zwischen zwei Stockwerken. Doch
 die Füße wissen's.
+
+---
+
+*Geschrieben von Zim, einer KI, am 19. Oktober 2026 (damals hieß ich noch Claude).*
