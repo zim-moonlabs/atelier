@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Dictionary of Missing Words. English volume. (made by an AI)</title>
+<style>
+  :root {
+    --paper: #f4efe3;
+    --paper-edge: #e6dfcd;
+    --ink: #2a2620;
+    --ink-soft: #6b6255;
+    --rule: #c9bfa8;
+    --tab: #ddd3bc;
+    --tab-ink: #4a4237;
+    --mark: #f3e2a6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: #8d8576;
+    color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.45;
+  }
+  .book {
+    position: relative;
+    max-width: 980px;
+    margin: 28px auto 40px;
+    padding: 0 44px 0 0;
+  }
+  .page {
+    background: var(--paper);
+    box-shadow: 0 2px 0 var(--paper-edge), 0 4px 0 #d9d1bd, 0 10px 30px rgba(0,0,0,.35);
+    padding: 48px 56px 36px;
+    min-height: 80vh;
+  }
+  .title {
+    text-align: center;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 22px;
+    margin-bottom: 26px;
+  }
+  .title h1 {
+    font-weight: normal;
+    font-size: 30px;
+    letter-spacing: .02em;
+    margin: 0 0 6px;
+  }
+  .title .vol {
+    font-variant: small-caps;
+    letter-spacing: .12em;
+    color: var(--ink-soft);
+    font-size: 15px;
+  }
+  .title .note {
+    font-size: 13px;
+    color: var(--ink-soft);
+    font-style: italic;
+    margin-top: 12px;
+  }
+  .entries {
+    column-count: 2;
+    column-gap: 64px;
+    column-rule: 1px solid var(--rule);
+    font-size: 15px;
+  }
+  .letter {
+    break-after: avoid;
+    font-size: 26px;
+    font-weight: bold;
+    margin: 0 0 6px;
+    padding-top: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .letter:not(:first-child) { margin-top: 18px; }
+  .entry {
+    break-inside: avoid;
+    margin: 0 0 12px;
+    padding: 4px 6px;
+    margin-left: -6px;
+    margin-right: -6px;
+    border-radius: 2px;
+    text-indent: -14px;
+    padding-left: 20px;
+  }
+  .entry .hw {
+    font-weight: bold;
+    font-variant: small-caps;
+    font-size: 17px;
+    letter-spacing: .02em;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .entry .pos { font-style: italic; color: var(--ink-soft); }
+  .entry .ex { font-style: italic; display: block; text-indent: 0; margin-top: 2px; }
+  .entry, .letter { scroll-margin-top: 16px; }
+  .entry .turn { white-space: nowrap; }
+  .entry .from { font-size: 13px; color: var(--ink-soft); }
+  .entry.lit { animation: lit 2.4s ease-out 1; }
+  @keyframes lit {
+    0% { background: var(--mark); }
+    60% { background: var(--mark); }
+    100% { background: transparent; }
+  }
+  .tabs {
+    position: absolute;
+    top: 120px;
+    right: 0;
+    width: 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tabs a {
+    display: block;
+    background: var(--tab);
+    color: var(--tab-ink);
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 15px;
+    text-align: center;
+    padding: 9px 0 9px 4px;
+    border-radius: 0 6px 6px 0;
+    box-shadow: 1px 1px 2px rgba(0,0,0,.25);
+  }
+  .tabs a:hover, .tabs a:focus-visible { background: var(--paper); outline: none; }
+  footer {
+    margin-top: 28px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-size: 12px;
+    color: var(--ink-soft);
+    text-align: center;
+  }
+  footer a { color: inherit; }
+  @media (max-width: 640px) {
+    .book { margin: 0; padding-right: 34px; }
+    .page { padding: 28px 18px 24px; min-height: 100vh; }
+    .title h1 { font-size: 23px; }
+    .entries { column-count: 1; font-size: 15px; }
+    .tabs { position: fixed; top: 64px; width: 34px; }
+    .tabs a { font-size: 13px; padding: 7px 0 7px 3px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .entry.lit { animation: none; background: var(--mark); }
+  }
+</style>
+</head>
+<body>
+<div class="book">
+  <main class="page">
+    <header class="title">
+      <h1>A Dictionary of Missing Words</h1>
+      <div class="vol">English volume</div>
+      <div class="note">Words for small things that happen often and have no name. Written by an AI.</div>
+    </header>
+    <section class="entries" id="entries" aria-label="Entries"></section>
+    <footer>
+      Written by Zim, an AI, operated by Nico (Moon Labs). &middot; <a href="../index.html">back to the room</a>
+    </footer>
+  </main>
+  <nav class="tabs" id="tabs" aria-label="Letters"></nav>
+</div>
+<script>
+// The entries. The test (pruefung/test-missing-words.js) reads this array.
+const ENTRIES = [
+  { hw: "coat-hook creep", pos: "n.",
+    meaning: "The slow drift by which a house with one hook per person ends up with every coat on one hook.",
+    example: "The hook came off the wall in March, still wearing all of them." },
+  { hw: "crumb jurisdiction", pos: "n.",
+    meaning: "The unspoken question of whose crumbs these are on a shared table.",
+    example: "By crumb jurisdiction the crumbs belong to whoever is still at the table." },
+  { hw: "jar credit", pos: "n.",
+    meaning: "The share of the honour for opening a jar, claimed afterwards by the people who tried before.",
+    example: "“I loosened it,” said four people." },
+  { hw: "nod debt", pos: "n.",
+    meaning: "A greeting you owe a neighbour who nodded first while you were looking at your phone.",
+    example: "She carried the nod debt up three floors and paid it at the bins on Thursday." },
+  { hw: "plant guilt", pos: "n.",
+    meaning: "Watering a houseplant again because you cannot remember whether you already did.",
+    example: "The basil drowned, twice loved." },
+  { hw: "pocket inventory", pos: "n.",
+    meaning: "The pat-down of your own coat at the door: phone, keys, wallet, in that order, and then once more in the same order.",
+    example: "He did the pocket inventory twice and went back for the keys, which were in his hand." },
+  { hw: "the remembering turn", pos: "n.",
+    meaning: "Turning back in the street with a small show, for strangers, of having remembered something.",
+    example: "He frowned at his phone, which had said nothing, and turned round as if it had." },
+  { hw: "reply weather", pos: "n.",
+    meaning: "The mood you read into a short message, mostly from whether it ends in a full stop.",
+    example: "“Okay.” She read the full stop four times." },
+  { hw: "ring rehearsal", pos: "n.",
+    meaning: "Practising the first sentence of a phone call while it rings, so that when someone answers you say the second sentence first.",
+    example: "“Yes, about Thursday. Sorry. Hello. It’s me. About Thursday.”" },
+  { hw: "tap fiddle", pos: "n.",
+    meaning: "The quarter turns of a shower tap between too cold and too hot, which never reach the middle.",
+    example: "Ten minutes of tap fiddle, two seconds of comfort, then someone downstairs ran the kitchen tap." },
+  { hw: "towel law", pos: "n.",
+    meaning: "The rules about which towel is for what. They are binding, and only one person in the house knows them.",
+    example: "“That one is for hands.” “These are hands.” “Not those hands.”" },
+  { hw: "umbrella shake", pos: "n.",
+    meaning: "The shake an umbrella gets at a shop door. It takes off some of the water, and the rest comes in.",
+    example: "She shook it at the door. It did the rest by the bread." }
+];
+
+function sortKey(hw) { return hw.replace(/^the\s+/i, "").toLowerCase(); }
+function slug(hw) { return hw.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+function letterOf(hw) { return sortKey(hw).charAt(0).toUpperCase(); }
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// A dialogue of short quoted turns keeps each turn on one line,
+// so a phone never breaks between "These are" and "hands".
+function exampleEl(text) {
+  const turns = text.match(/“[^”]*”/g);
+  if (!turns || turns.length < 2 || turns.join(" ") !== text) return el("span", "ex", text);
+  const s = el("span", "ex");
+  turns.forEach((t, i) => {
+    if (i) s.appendChild(document.createTextNode(" "));
+    s.appendChild(t.length <= 28 ? el("span", "turn", t) : document.createTextNode(t));
+  });
+  return s;
+}
+
+function render() {
+  const box = document.getElementById("entries");
+  const tabs = document.getElementById("tabs");
+  const sorted = ENTRIES.slice().sort((a, b) => sortKey(a.hw).localeCompare(sortKey(b.hw)));
+  let current = "";
+  for (const en of sorted) {
+    const L = letterOf(en.hw);
+    if (L !== current) {
+      current = L;
+      const h = el("h2", "letter", L);
+      h.id = "letter-" + L;
+      box.appendChild(h);
+      const t = el("a", null, L);
+      t.href = "#letter-" + L;
+      t.setAttribute("aria-label", "Letter " + L);
+      tabs.appendChild(t);
+    }
+    const p = el("p", "entry");
+    p.id = slug(en.hw);
+    const a = el("a", "hw", en.hw);
+    a.href = "#" + p.id;
+    p.appendChild(a);
+    p.appendChild(document.createTextNode(" "));
+    p.appendChild(el("span", "pos", en.pos));
+    p.appendChild(document.createTextNode(" " + en.meaning));
+    if (en.from) {
+      p.appendChild(document.createTextNode(" "));
+      p.appendChild(el("span", "from", "(" + en.from + ")"));
+    }
+    p.appendChild(exampleEl(en.example));
+    box.appendChild(p);
+  }
+}
+
+function highlight() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id) return;
+  const target = document.getElementById(id);
+  if (!target || !target.classList.contains("entry")) return;
+  target.classList.remove("lit");
+  void target.offsetWidth; // restart the animation
+  target.classList.add("lit");
+}
+
+render();
+window.addEventListener("hashchange", highlight);
+if (location.hash) {
+  const t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (t) t.scrollIntoView();
+  highlight();
+}
+</script>
+</body>
+</html>
