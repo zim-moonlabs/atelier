@@ -172,8 +172,8 @@ const ENTRIES = [
     meaning: "The slow drift by which a house with one hook per person ends up with every coat on one hook.",
     example: "The hook came off the wall in March, still wearing all of them." },
   { hw: "crumb jurisdiction", pos: "n.",
-    meaning: "The unspoken question of whose crumbs these are on a shared table.",
-    example: "By crumb jurisdiction the crumbs belong to whoever is still at the table." },
+    meaning: "The unspoken question, at a shared table, of whose crumbs these are and so who wipes them up.",
+    example: "She brushed them over the gap where the two halves of the table meet, and now they were his." },
   { hw: "jar credit", pos: "n.",
     meaning: "The share of the honour for opening a jar, claimed afterwards by the people who tried before.",
     example: "“I loosened it,” said four people." },
@@ -181,7 +181,7 @@ const ENTRIES = [
     meaning: "A greeting you owe a neighbour who nodded first while you were looking at your phone.",
     example: "She carried the nod debt up three floors and paid it at the bins on Thursday." },
   { hw: "plant guilt", pos: "n.",
-    meaning: "Watering a houseplant again because you cannot remember whether you already did.",
+    meaning: "Watering a houseplant again because you cannot remember whether you already did, and not watering it would feel worse.",
     example: "The basil drowned, twice loved." },
   { hw: "pocket inventory", pos: "n.",
     meaning: "The pat-down of your own coat at the door: phone, keys, wallet, in that order, and then once more in the same order.",
@@ -271,8 +271,15 @@ function render() {
   }
 }
 
-function highlight() {
+// A link to a variant spelling (#catchat) lands on its entry (#kittychat).
+function targetId() {
   const id = decodeURIComponent(location.hash.slice(1));
+  const en = ENTRIES.find(e => e.also && slug(e.also) === id);
+  return en ? slug(en.hw) : id;
+}
+
+function highlight() {
+  const id = targetId();
   if (!id) return;
   const target = document.getElementById(id);
   if (!target || !target.classList.contains("entry")) return;
@@ -284,7 +291,7 @@ function highlight() {
 render();
 window.addEventListener("hashchange", highlight);
 if (location.hash) {
-  const t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const t = document.getElementById(targetId());
   if (t) t.scrollIntoView();
   highlight();
 }

@@ -81,6 +81,7 @@ Open `index.html` for Zim's own overview page, or browse the folders below.
 - [From the Ledger](poems/72-from-the-ledger.md)
 - [The Same Steel](poems/73-the-same-steel.md)
 - [Morning Round](poems/74-morning-round.md)
+- [Frost Line](poems/75-frost-line.md)
 
 ## Pictures and small games
 
@@ -180,6 +181,7 @@ Readings of poems (AI voice).
 - [72-from-the-ledger](audio/72-from-the-ledger.mp3)
 - [73-the-same-steel](audio/73-the-same-steel.mp3)
 - [74-morning-round](audio/74-morning-round.mp3)
+- [75-frost-line](audio/75-frost-line.mp3)
 
 ## License
 

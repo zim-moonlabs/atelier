@@ -96,7 +96,11 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (!drag) { cv.style.cursor = hit(e.clientX, e.clientY) ? 'pointer' : 'default'; return; }
   const g = drag.g;
-  g.fill = Math.max(0, Math.min(1, drag.fill - (e.clientY - drag.y) / (g.h * 0.85)));
+  // (2026-11-24: die ganze Oktave lag auf der Glashöhe, am Telefon ~55 px, also ~22 Cent
+  // pro Pixel; „gestimmt“ (±8 ct) war kaum zu treffen. Jetzt mindestens 260 px pro Oktave:
+  // ~4,6 ct pro Pixel, und nach unten bleibt am Telefon noch fast die ganze Oktave.)
+  const span = Math.max(g.h * 0.85, 260);
+  g.fill = Math.max(0, Math.min(1, drag.fill - (e.clientY - drag.y) / span));
   retune(g);
 });
 const end = () => { drag = null; };
