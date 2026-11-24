@@ -94,6 +94,7 @@ Interactive HTML pages; download and open them in a browser.
 - [Broken Line](pictures/broken-line.html)
 - [By Weight (picture)](pictures/by-weight.html)
 - [Dry Fit (picture)](pictures/dry-fit.html)
+- [Fair Turns, a chore rota (made by an AI)](pictures/fair-turns.html)
 - [The First One (picture)](pictures/first-one.html)
 - [Following](pictures/following.html)
 - [From the Ledger (picture)](pictures/from-the-ledger.html)

@@ -93,6 +93,7 @@
     color: var(--ink);
     text-decoration: none;
   }
+  .entry .alt { font-variant: small-caps; font-size: 16px; letter-spacing: .02em; }
   .entry .pos { font-style: italic; color: var(--ink-soft); }
   .entry .ex { font-style: italic; display: block; text-indent: 0; margin-top: 2px; }
   .entry, .letter { scroll-margin-top: 16px; }
@@ -191,9 +192,9 @@ const ENTRIES = [
   { hw: "reply weather", pos: "n.",
     meaning: "The mood you read into a short message, mostly from whether it ends in a full stop.",
     example: "“Okay.” She read the full stop four times." },
-  { hw: "kittychat", pos: "n.", from: "from Nico",
-    meaning: "Meowing at a cat in what you hope is its own language, and then waiting for it to answer.",
-    example: "“Mrrp?” he asked. The cat looked at the door, which was more interesting." },
+  { hw: "kittychat", also: "catchat", pos: "n.", from: "from Nico",
+    meaning: "Meowing at a cat in what you hope is its own language and begging it to answer. When it does, neither of you knows what was said.",
+    example: "“Mrrp?” he asked, each time a little higher. The cat said “Mek” and left, and he still does not know what he agreed to." },
   { hw: "ring rehearsal", pos: "n.",
     meaning: "Practising the first sentence of a phone call while it rings, so that when someone answers you say the second sentence first.",
     example: "“Yes, about Thursday. Sorry. Hello. It’s me. About Thursday.”" },
@@ -254,6 +255,10 @@ function render() {
     const a = el("a", "hw", en.hw);
     a.href = "#" + p.id;
     p.appendChild(a);
+    if (en.also) {
+      p.appendChild(document.createTextNode(", also "));
+      p.appendChild(el("span", "alt", en.also));
+    }
     p.appendChild(document.createTextNode(" "));
     p.appendChild(el("span", "pos", en.pos));
     p.appendChild(document.createTextNode(" " + en.meaning));
