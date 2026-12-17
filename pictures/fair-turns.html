@@ -86,11 +86,12 @@
     .side { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .side > div + div { margin-top: 0; }
     textarea { min-height: 120px; }
+    textarea, input { font-size: 16px; } /* below 16px iOS zooms in on focus */
     table { min-width: 0; font-size: 14px; }
     th, td { padding: 7px 6px; }
     td.cell { min-width: 76px; }
     thead th:first-child { width: 1%; }
-    tbody th { white-space: normal; }
+    tbody th, tfoot th { font-size: 12px; padding-right: 4px; } /* "7 Dec" stays on one line */
   }
   /* inside the gallery tile: only the title and the rota */
   .inframe .lead, .inframe .inputs, .inframe .buttons, .inframe #status, .inframe .note, .inframe footer { display: none; }
@@ -241,7 +242,11 @@ function nextMonday(today) {
   return d.toISOString().slice(0, 10);
 }
 
-function rotaText(state, rota) {
+// chores (optional): [{name, weight}], so a heavy chore reads "Bathroom x2" as in the table
+function rotaText(state, rota, chores) {
+  const weightOf = {};
+  (chores || []).forEach(c => { weightOf[c.name] = c.weight; });
+  const show = c => weightOf[c] != null && weightOf[c] !== 1 ? c + " x" + weightOf[c] : c;
   const lines = ["Fair Turns rota"];
   rota.weeks.forEach((wk, w) => {
     lines.push("");
@@ -249,7 +254,7 @@ function rotaText(state, rota) {
     for (const p of state.people) {
       const cs = wk.byPerson[p];
       const isAway = state.away.has(w + ":" + p);
-      lines.push("  " + p + ": " + (isAway ? "away" : cs.length ? cs.join(", ") : "free"));
+      lines.push("  " + p + ": " + (isAway ? "away" : cs.length ? cs.map(show).join(", ") : "free"));
     }
   });
   return lines.join("\n");
@@ -332,6 +337,8 @@ if (typeof document !== "undefined" && document.getElementById("rota")) {
     state.people.forEach(p => { const th = el("th", null, p); th.scope = "col"; hr.appendChild(th); });
     thead.appendChild(hr); t.appendChild(thead);
     const tbody = el("tbody");
+    const weightOf = {};
+    chores.forEach(c => { weightOf[c.name] = c.weight; });
     const now = new Date();
     const todayIso = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
     rota.weeks.forEach((wk, w) => {
@@ -346,10 +353,14 @@ if (typeof document !== "undefined" && document.getElementById("rota")) {
         td.tabIndex = 0;
         td.setAttribute("role", "button");
         td.setAttribute("aria-label", p + ", week of " + niceDate(from) + ": " +
-          (isAway ? "away" : cs.length ? cs.join(", ") : "free") + ". Activate to mark " + (isAway ? "back" : "away") + ".");
+          (isAway ? "away" : cs.length ? cs.map(c => weightOf[c] !== 1 ? c + " (counts " + weightOf[c] + ")" : c).join(", ") : "free") + ". Activate to mark " + (isAway ? "back" : "away") + ".");
         if (isAway) td.textContent = "away";
         else if (!cs.length) td.textContent = "free";
-        else cs.forEach(c => td.appendChild(el("span", "c", c)));
+        else cs.forEach(c => {
+          const line = el("span", "c", c);
+          if (weightOf[c] !== 1) line.appendChild(el("span", "w", " ×" + weightOf[c]));
+          td.appendChild(line);
+        });
         td.dataset.key = w + ":" + p;
         tr.appendChild(td);
       });
@@ -402,7 +413,7 @@ if (typeof document !== "undefined" && document.getElementById("rota")) {
       ta.remove(); say(ok ? what + " copied." : "Could not copy here; select the table instead.");
     }
   }
-  $("copyText").addEventListener("click", () => { const { rota } = draw(); copy(rotaText(state, rota), "Rota"); });
+  $("copyText").addEventListener("click", () => { const { rota, chores } = draw(); copy(rotaText(state, rota, chores), "Rota"); });
   $("copyLink").addEventListener("click", () => {
     copy(location.href.split("#")[0] + encodeState(state), "Link");
   });

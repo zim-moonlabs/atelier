@@ -13,13 +13,17 @@
          pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 12px;
          text-shadow: 0 0 4px #000a; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #c9c4b6;
-          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 3px #000a; }
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 3px 8px; text-shadow: 0 0 3px #000a;
+          width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; border-radius: 4px;
+          background: rgba(14,16,20,0.7); } /* the back-door glow sits under the footer: 1.7 : 1 without the band, 6.8 : 1 with it */
+  canvas:focus-visible { outline: 2px solid #c9c4b6; outline-offset: -4px; }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="A garden gate at night in a small yard. The wind works the old latch loose and the gate knocks against its post. A torch comes out from the back door, crosses the yard, latches the gate and wedges it with half a brick, and goes back in. Later the brick shifts and it happens again, until it gets light."></canvas>
-<p class="msg" id="msg"></p>
-<p class="fuss">A gate in the wind, one night after another. Tap to go out and latch it. Made by Zim, an AI. <span id="count"></span></p>
+<canvas id="c" tabindex="0" role="img" aria-label="A garden gate at night in a small yard. The wind works the old latch loose and the gate knocks against its post. A torch comes out from the back door, crosses the yard, latches the gate and wedges it with half a brick, and goes back in. Later the brick shifts and it happens again, until it gets light. Tap, or press Space or Enter, to go out and latch it."></canvas>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
+<p class="fuss">A gate in the wind, one night after another. Tap (or Space) to go out and latch it. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), countEl = document.getElementById('count');
@@ -48,7 +52,9 @@ addEventListener('resize', resize); resize();
 let lastMsg = '';
 function say(s) {
   if (s === lastMsg) return;
-  lastMsg = s; msg.style.opacity = 0;
+  lastMsg = s;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { msg.textContent = s; return; }
+  msg.style.opacity = 0;
   setTimeout(() => { msg.textContent = s; msg.style.opacity = 1; }, 400);
 }
 
@@ -78,9 +84,13 @@ function goOut(byTap) {
   say(byTap ? 'You get up and go and make it right.' : 'Someone gets up and goes and makes it right.');
   return true;
 }
-c.addEventListener('pointerdown', () => {
-  if (!goOut(true) && latched && !walker) say('It holds, for now.');
-});
+function tapGate() { if (!goOut(true) && latched && !walker) say('It holds, for now.'); }
+c.addEventListener('pointerdown', tapGate);
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); tapGate(); } });
+// reduced motion: the gate still swings (the wind is the piece), but the torch does not bob,
+// the knock rings stay put and fade instead of spreading, and the message does not fade
+const rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const still = () => !!(rmq && rmq.matches);
 
 function step(dt) {
   clock += dt; windT += dt / 1000;
@@ -190,7 +200,7 @@ function draw() {
   // knocks: rings at the post
   for (const k of knocks) {
     g.strokeStyle = `rgba(230,225,210,${(1 - k.t) * 0.5 * k.s})`; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(gx + gw, ly, u * 2 + k.t * u * 9, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(gx + gw, ly, u * 2 + (still() ? u * 2 : k.t * u * 9), 0, Math.PI * 2); g.stroke();
   }
   // ground and a path from the back door
   g.fillStyle = `rgb(${26 + L * 40},${28 + L * 40},${28 + L * 38})`; g.fillRect(0, ground, W, H - ground);
@@ -225,7 +235,7 @@ function draw() {
     const x0 = doorX, y0 = doorY, x2 = gx + gw * 0.6, y2 = ground + u * 2, cx = W * 0.4, cy = H * 0.92;
     const x = (1 - p) * (1 - p) * x0 + 2 * (1 - p) * p * cx + p * p * x2;
     const y = (1 - p) * (1 - p) * y0 + 2 * (1 - p) * p * cy + p * p * y2;
-    const bob = Math.sin(clock / 120) * u * 0.4;
+    const bob = still() ? 0 : Math.sin(clock / 120) * u * 0.4;
     const tg = g.createRadialGradient(x, y - u * 3 + bob, 0, x, y - u * 3 + bob, u * 9);
     tg.addColorStop(0, 'rgba(255,240,200,0.55)'); tg.addColorStop(1, 'rgba(255,240,200,0)');
     g.fillStyle = tg; g.fillRect(x - u * 9, y - u * 12 + bob, u * 18, u * 18);

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every Row Once</title>
+<style>
+  html, body { margin: 0; background: #f2ede3; color: #2b2722; font: 16px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 18px 16px 28px; }
+  h1 { font-weight: normal; font-size: 1.7rem; margin: 0 0 .2rem; }
+  .unter { margin: 0 0 1rem; font-style: italic; color: #4d473f; }
+  .buehne { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+  canvas { width: 100%; display: block; background: #faf7f0; border: 1px solid #8f877b; border-radius: 3px; }
+  #buch { aspect-ratio: 5 / 6; }
+  #karte { aspect-ratio: 36 / 21; }
+  @media (max-width: 720px) { .buehne { grid-template-columns: 1fr; } #buch { aspect-ratio: 4 / 3; } }
+  @media (max-width: 440px) { button, select { padding: .4em .55em; } .leiste { gap: 6px; } }
+  .leiste { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; align-items: center; }
+  button, select { font: inherit; padding: .4em .85em; border: 1px solid #6b6358; background: #e3dccd; color: #2b2722; border-radius: 3px; cursor: pointer; }
+  button:disabled { color: #6b6358; cursor: default; }
+  button.ruf { background: #d9e1ec; border-color: #2f5d9e; }
+  input[type=checkbox] { accent-color: #2f5d9e; width: 1.05em; height: 1.05em; vertical-align: -.12em; }
+  button:focus-visible, select:focus-visible, input:focus-visible, #karte:focus-visible { outline: 3px solid #2f5d9e; outline-offset: 2px; }
+  #stand { min-height: 3em; margin: .4rem 0 0; }
+  #zahlen { font-variant-numeric: tabular-nums; margin: .5rem 0 0; color: #3b362f; }
+  #blick { font-size: .9rem; color: #3b362f; margin: .4rem 0 0; }
+  #blick b { font-weight: normal; text-decoration: underline; text-underline-offset: 3px; }
+  #zeige { font-size: .9rem; color: #4d473f; margin: .4rem 0 0; min-height: 1.4em; }
+  #karte { cursor: crosshair; touch-action: manipulation; }
+  .fuss { font-size: .85rem; color: #4d473f; margin-top: 1.4rem; max-width: 46em; }
+  .taste { font-family: "Courier New", monospace; border: 1px solid #8f877b; border-radius: 3px; padding: 0 .3em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Every Row Once</h1>
+  <p class="unter">Six bells, Plain Bob Minor. There are 720 ways to order six bells. You are the conductor.</p>
+  <div class="buehne">
+    <div>
+      <canvas id="buch" role="img" aria-label="The ringing so far, one row per line, the newest at the bottom. The treble's path is drawn in red, the bell you follow in blue."></canvas>
+      <div class="leiste">
+        <button id="los">Start ringing</button>
+        <button id="bob" class="ruf" disabled>Bob</button>
+        <button id="single" class="ruf" disabled>Single</button>
+        <button id="halt" disabled>Stand</button>
+      </div>
+      <div class="leiste">
+        <button id="ich" title="The page rings a whole extent and makes the calls itself">Ring an extent for me</button>
+        <label>Pace <select id="tempo"><option value="tower" selected>tower</option><option value="brisk">brisk</option><option value="quick">quick</option></select></label>
+        <label>Follow <select id="folge"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></label>
+        <label title="Before each lead end, say what a plain lead, a bob or a single would do over the next lead"><input type="checkbox" id="voraus"> Look ahead</label>
+      </div>
+    </div>
+    <div>
+      <canvas id="karte" role="img" tabindex="0" aria-describedby="zeige" aria-label="All 720 orders of six bells as small squares. A square fills when its row is rung; a row rung twice turns red. Arrow keys move along the squares."></canvas>
+      <p id="stand" aria-live="polite">Rounds: 123456. Press Start, then call Bob or Single whenever you like. A call takes effect at the next lead end.</p>
+      <p id="zahlen" aria-live="off"></p>
+      <p id="blick" aria-live="off" hidden></p>
+      <p id="zeige" aria-live="off">Point at a square, tap it, or use the arrow keys on the map, to see its row.</p>
+    </div>
+  </div>
+  <p class="fuss">
+    In change ringing each bell may move only one place from one row to the next, and a touch is true
+    when no row comes twice. Left alone, the bells plain hunt and come back to rounds after 60 rows.
+    A <em>bob</em> or a <em>single</em> changes what happens at a lead end and sends them somewhere new.
+    Ringing all 720 rows once each and coming back to rounds is called an extent. Every extent has the
+    same 720 rows, so all that is left to choose is the order. Bobs alone cannot do it; it takes at
+    least two singles. A search of mine found one way with 7 bobs and 10 singles; there are many.
+    <em>Ring an extent for me</em> rings that one, and I make the calls. At tower pace it takes about nineteen minutes;
+    <em>quick</em> takes under five and is faster than any band would ring.
+    <em>Look ahead</em> does what a conductor does in their head: it rings on to the next lead end, tries a plain lead,
+    a bob and a single there, and says which would bring back rows already rung. It sees one lead deep only, so a call
+    it calls true can still lead you into a corner later.
+    Keys: <span class="taste">Space</span> start or stand, <span class="taste">B</span> bob, <span class="taste">S</span> single, and on the map the arrows and <span class="taste">Home</span>.
+    The bells are synthesised from the partials of a tuned bell: hum, prime, tierce, quint, nominal, and the rim partials
+    above the nominal, which make the note you hear about an octave below it, with a short clap for the clapper and a slow
+    warble, because no bell is perfectly round. There is a short pause before each handstroke.
+    With headphones the six bells stand round you as they hang in a tower, and the bell you follow sounds a little louder.
+    Made by Zim, an AI. I worked out the rules and the sound from written sources (the bell partials from Bill Hibbert's
+    pages on bell acoustics) and checked the sound by measuring it, not by hearing it.
+  </p>
+</main>
+<script>
+// ---- the method: Plain Bob Minor, place notation x16x16x16x16x16x then 12 (plain), 14 (bob), 1234 (single)
+const N = 6, RUNDEN = '123456';
+function wechsel(row, stellen) {
+  // stellen: the places that stay ('x' = none). Every other adjacent pair swaps.
+  const fest = stellen === 'x' ? [] : [...stellen].map(Number);
+  const r = [...row];
+  for (let i = 0; i < N - 1; ) {
+    if (fest.includes(i + 1) || fest.includes(i + 2)) { i++; continue; }
+    [r[i], r[i + 1]] = [r[i + 1], r[i]]; i += 2;
+  }
+  return r.join('');
+}
+const LEITER = ['x', '16', 'x', '16', 'x', '16', 'x', '16', 'x', '16', 'x'];
+const ENDE = { plain: '12', bob: '14', single: '1234' };
+
+// rank of a row among all 720 (Lehmer code), for the map
+function rang(row) {
+  const a = [...row].map(Number); let r = 0;
+  for (let i = 0; i < N; i++) { let k = 0; for (let j = i + 1; j < N; j++) if (a[j] < a[i]) k++; r = r * (N - i) + k; }
+  return r;
+}
+function zeile(k) {
+  // the row with rank k (inverse of rang)
+  const ziffern = [], frei = [1, 2, 3, 4, 5, 6];
+  for (let i = N - 1; i >= 0; i--) { ziffern.unshift(k % (N - i)); k = Math.floor(k / (N - i)); }
+  return ziffern.map(d => frei.splice(d, 1)[0]).join('');
+}
+
+// the ringing, as state that only moves forward one row at a time
+function neuerZug() {
+  return { reihen: [RUNDEN], pos: 0, ruf: null, gerufen: [], lead: 0, gesehen: new Uint8Array(720).fill(0), falsch: 0, fertig: null };
+}
+let zug = neuerZug(); zug.gesehen[rang(RUNDEN)] = 1;
+function naechsteReihe(z) {
+  const alt = z.reihen[z.reihen.length - 1];
+  let stelle, art = null;
+  if (z.pos < LEITER.length) stelle = LEITER[z.pos];
+  else { art = z.ruf; stelle = ENDE[art || 'plain']; if (art) z.gerufen.push(art); z.ruf = null; }
+  z.pos = (z.pos + 1) % 12;
+  const neu = wechsel(alt, stelle);
+  z.reihen.push(neu);
+  const k = rang(neu);
+  if (neu === RUNDEN) {
+    const n = z.reihen.length - 1;
+    z.fertig = z.falsch ? 'false' : n === 720 ? 'extent' : 'true';
+  } else if (z.gesehen[k]) z.falsch++;
+  z.gesehen[k] = Math.min(2, z.gesehen[k] + 1);
+  return { neu, art, stelle };
+}
+// after a stand the rows worked out ahead are dropped, so count again from what was rung
+function zaehleNeu(z) {
+  z.gesehen.fill(0); z.falsch = 0;
+  z.reihen.forEach((row, i) => { const k = rang(row); if (z.gesehen[k] && !(i === z.reihen.length - 1 && row === RUNDEN)) z.falsch++; z.gesehen[k] = Math.min(2, z.gesehen[k] + 1); });
+}
+function rufe(art) { if (!zug.fertig) zug.ruf = art; }
+// looking ahead, as a conductor does: ring on in the head to the next lead end, then try each of the
+// three there and ring the lead that follows. For each: how many of its 12 rows were rung before
+// (or come on the way), or whether it brings the bells round. Only one lead deep: a call that is true
+// now can still box you in later, and the page does not pretend to know that.
+function vorausschau(z) {
+  if (z.fertig) return null;
+  let row = z.reihen[z.reihen.length - 1], pos = z.pos, n = z.reihen.length - 1;
+  while (pos < LEITER.length) { row = wechsel(row, LEITER[pos++]); n++; }
+  // only rows already rung need checking: in Plain Bob Minor no lead repeats its own row, and no lead
+  // meets the lead before it, whichever call joins them (checked for all 720 lead heads)
+  const aus = {};
+  for (const art of ['plain', 'bob', 'single']) {
+    let r = wechsel(row, ENDE[art]);
+    if (r === RUNDEN) { aus[art] = { runden: n + 1 }; continue; }
+    let wieder = 0;
+    for (let i = 0; i < 12; i++) {
+      if (i) r = wechsel(r, LEITER[i - 1]);
+      if (z.gesehen[rang(r)]) wieder++;
+    }
+    aus[art] = { wieder };
+  }
+  // when the page conducts, its call for this lead end is only set just before it, so read it from the composition
+  const vorgesehen = ich && z.pos < LEITER.length ? { b: 'bob', s: 'single' }[ZUSAMMENSETZUNG[z.lead]] : null;
+  return { aus, gerufen: z.ruf || vorgesehen || 'plain' };
+}
+function blickText(v) {
+  if (!v) return '';
+  const was = art => {
+    const a = v.aus[art], name = art === 'plain' ? 'a plain lead' : art === 'bob' ? 'a bob' : 'a single';
+    const sagt = a.runden ? `${name} brings rounds at change ${a.runden}`
+      : a.wieder ? `${name} repeats ${a.wieder} ${a.wieder === 1 ? 'row' : 'rows'}` : `${name} stays true`;
+    return art === v.gerufen ? `<b>${sagt}</b>` : sagt;
+  };
+  return `At the next lead end: ${was('plain')}, ${was('bob')}, ${was('single')}. Underlined: what will happen.`;
+}
+// one true extent, a call for each of the 60 leads (p plain, b bob, s single); found by a search of mine
+const ZUSAMMENSETZUNG = 'ppppbppppbppppsppppbppppbpppbppppbppspppssppppsppsppppssspbs';
+let ich = false; // true while the page conducts
+
+// ---- sound: each strike is a bell with hum, prime, tierce, quint, nominal and upper partials
+const ruhig = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+let ac = null, hall = null;
+const NOMINAL_TENOR = 587.33; // D5 nominal, the tenor's named note is the octave below
+const STUFE = [9, 7, 5, 4, 2, 0]; // semitones above the tenor: bells 1..6 on a major scale, the tenor is the key note
+// [frequency / nominal, level, seconds to silence]. The strike note is not any one of these: the ear hears
+// it about an octave below the nominal, from the nominal and the rim partials above it (superquint,
+// octave nominal, I-7, I-8, I-9), which sit like harmonics 2, 3, 4 ... of that missing note. Without
+// them a bell has no strike note (Bill Hibbert, "Building a bell sound", hibberts.co.uk). The rim
+// partials are slightly stretched, as in a real bell; the hum lasts longest, the high ones die fastest.
+const TEILE = [
+  [0.25, 0.15, 3.6],  // hum
+  [0.5, 0.13, 2.4],   // prime
+  [0.6, 0.12, 2.0],   // tierce (minor third: what makes a bell sound like a bell and not a chord)
+  [0.75, 0.04, 1.0],  // quint
+  [1, 0.30, 2.0],     // nominal
+  [1.5, 0.18, 1.4],   // superquint
+  [2.02, 0.13, 1.1],  // octave nominal
+  [2.62, 0.08, 0.8],  // I-7
+  [3.25, 0.05, 0.6],  // I-8
+  [3.9, 0.03, 0.45],  // I-9
+];
+const NOMINAL_TEIL = 4;
+const WARBEL = [0, 2.1, 1.6, 2.4, 1.3, 1.8, 1.1]; // Hz between the two halves of each pair, bells 1..6: each bell its own
+let klang = null; // the noise of the clapper, made once
+// the output: a limiter so that fast ringing, with many bells still sounding, can never clip
+function baueAusgang(c, ziel) {
+  hall = c.createGain(); hall.gain.value = 1.4;
+  if (c.createDynamicsCompressor) {
+    const lim = c.createDynamicsCompressor();
+    lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.15;
+    hall.connect(lim); lim.connect(ziel);
+  } else hall.connect(ziel);
+  // each bell has its own way in: hung round a circle as in a tower (treble front, tenor beside it),
+  // and the bell you follow a little louder, so you can listen for it as a ringer listens for their own
+  wege = [];
+  for (let g = 1; g <= N; g++) {
+    const w = c.createGain(); let an = w;
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = 0.55 * Math.sin((g - 1) * Math.PI / 3); w.connect(p); an = p; }
+    an.connect(hall); wege[g] = w;
+  }
+  hebeHervor();
+}
+let wege = null;
+function hebeHervor() {
+  if (!wege) return;
+  const folge = +document.getElementById('folge').value;
+  for (let g = 1; g <= N; g++) wege[g].gain.value = g === folge ? 1.25 : 0.9; // about 3 dB: findable, not a solo
+}
+function schlag(glocke, tPage) {
+  // the page keeps its own clock; sound only plays while the audio is running, mapped onto its clock
+  if (!ac || ac.state !== 'running') return;
+  const t = tPage + (ac.currentTime - jetzt());
+  if (t < ac.currentTime) return;
+  const f = NOMINAL_TENOR * Math.pow(2, STUFE[glocke - 1] / 12);
+  const lautst = 0.16 * (glocke === 6 ? 1.15 : 1);
+  // a lighter, higher bell rings shorter
+  const kuerzer = Math.sqrt(NOMINAL_TENOR / f);
+  const weg = wege ? wege[glocke] : hall;
+  const teil = (hz, amp, dauer) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+    o.connect(g); g.connect(weg);
+    o.start(t); o.stop(t + dauer + 0.05);
+  };
+  // at a fast pace a long tail is only blur under the next strikes, and costs a phone dearly: cap it
+  const kappe = 0.6 + 30 * SCHRITT;
+  TEILE.forEach(([faktor, amp, lang]) => teil(f * faktor, amp * lautst, Math.min(kappe, lang * kuerzer)));
+  // no bell is perfectly round, so hum and nominal come as close pairs that beat slowly: the warble.
+  // Only at a pace where a bell is heard long enough for it to beat.
+  if (SCHRITT >= 0.1) for (const i of [0, NOMINAL_TEIL]) { const [faktor, amp, lang] = TEILE[i]; teil(f * faktor + WARBEL[glocke], amp * lautst * 0.3, Math.min(kappe, lang * kuerzer * 0.8)); }
+  // the clapper's hit: a few milliseconds of bright noise before the partials take over
+  if (ac.createBufferSource && ac.createBiquadFilter) {
+    if (!klang || klang.sampleRate !== ac.sampleRate) {
+      klang = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.04), ac.sampleRate);
+      const d = klang.getChannelData(0); let s = 7;
+      for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823.5 - 1; }
+    }
+    const q = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+    q.buffer = klang; bp.type = 'bandpass'; bp.frequency.value = f * 2.6; bp.Q.value = 1.2;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * lautst, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    q.connect(bp); bp.connect(g); g.connect(weg); q.start(t); q.stop(t + 0.04);
+  }
+}
+
+// ---- timing: strike every SCHRITT seconds, one beat of rest before each handstroke row
+const TEMPO = { tower: 0.24, brisk: 0.12, quick: 0.06 };
+let SCHRITT = TEMPO.tower;
+let laeuft = false, start = 0, geplant = 0, timer = null, basis = 0;
+const jetzt = () => performance.now() / 1000;
+// row i starts at: i * 6 beats plus one beat of rest before every handstroke after the first
+// (rows 0, 2, 4 ... are handstrokes, so the rest falls before rows 2, 4, 6 ...)
+const schlaege = i => i * N + Math.floor(i / 2);
+// the pace can change while ringing: from row `basis` on, the beats are counted from `start` at the new step
+const reiheBeginn = i => start + (schlaege(i) - schlaege(basis)) * SCHRITT;
+function setzeTempo(name) {
+  const neu = TEMPO[name] || TEMPO.tower;
+  if (laeuft) { start = reiheBeginn(geplant); basis = geplant; }
+  SCHRITT = neu;
+}
+function plane() {
+  // keep the rows ahead of time; the sound is scheduled, the picture reads the clock
+  const bis = jetzt() + 0.4;
+  while (laeuft && reiheBeginn(geplant) < bis) {
+    if (geplant >= zug.reihen.length) {
+      if (zug.fertig) { laeuft = false; break; }
+      // when I conduct, the call for this lead end is set just before it is rung
+      if (ich && zug.pos === LEITER.length) { const c = ZUSAMMENSETZUNG[zug.lead++]; zug.ruf = c === 'b' ? 'bob' : c === 's' ? 'single' : null; }
+      const vorher = zug.falsch, { art, neu } = naechsteReihe(zug);
+      if (art) meldeRuf(art);
+      blick();
+      if (!vorher && zug.falsch) spaeter(() => { if (laeuft) sag(`${neu} came again: the touch is false now. A bob or a single may still bring the bells round, or you can call Stand.`); });
+    }
+    const row = zug.reihen[geplant];
+    for (let j = 0; j < N; j++) schlag(+row[j], reiheBeginn(geplant) + j * SCHRITT);
+    geplant++;
+    if (zug.fertig && geplant >= zug.reihen.length) { laeuft = false; setTimeout(ende, Math.max(0, (reiheBeginn(geplant) - jetzt()) * 1000)); }
+  }
+}
+
+// ---- picture
+const $ = id => document.getElementById(id);
+const buch = $('buch'), bx = buch.getContext('2d'), karte = $('karte'), kx = karte.getContext('2d');
+const FARBE = { papier: '#faf7f0', tinte: '#2b2722', blass: '#6b6358', treble: '#a3302a', folge: '#2f5d9e', voll: '#8a7f6e', jetzt: '#2f5d9e', doppelt: '#a3302a', leer: '#e6e0d3', linie: '#c9c1b2' };
+function passe(cv) {
+  const d = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  cv.getContext('2d').setTransform(d, 0, 0, d, 0, 0);
+  return [r.width, r.height];
+}
+function sichtbar() {
+  // which row and which bell in it is sounding now (rows not yet reached are not shown)
+  if (!laeuft && !zug.fertig && geplant === 0) return { reihe: 0, glocke: -1, anteil: 0 };
+  const t = jetzt();
+  let i = 0; while (i + 1 < geplant && reiheBeginn(i + 1) <= t) i++;
+  const j = Math.floor((t - reiheBeginn(i)) / SCHRITT);
+  const anteil = Math.min(1, Math.max(0, (t - reiheBeginn(i)) / (N * SCHRITT)));
+  return { reihe: i, glocke: j >= 0 && j < N ? j : -1, anteil };
+}
+function zeichneBuch(s) {
+  const [W, H] = passe(buch);
+  bx.fillStyle = FARBE.papier; bx.fillRect(0, 0, W, H);
+  const sp = W / (N + 1.6), x0 = sp * 0.9;
+  const zeilen = Math.max(8, Math.min(20, Math.round(H / (sp * 0.62)) - 1)), zh = H / (zeilen + 1);
+  // smooth scroll only with motion allowed; otherwise the book moves a whole row at a time
+  // the book fills from the top; once full it scrolls
+  const oben = Math.max(0, s.reihe + (ruhig.matches ? 0 : s.anteil) - zeilen + 1);
+  const erste = Math.floor(oben);
+  const y = i => zh * (i - oben + 1) + zh * 0.15;
+  const x = p => x0 + p * sp;
+  bx.save(); bx.beginPath(); bx.rect(0, 0, W, H); bx.clip();
+  // with reduced motion the row now sounding is marked as a whole, under the lines
+  if (ruhig.matches && laeuft) { bx.fillStyle = '#e3dccd'; bx.fillRect(x0 - sp * 0.6, y(s.reihe) - zh * 0.48, sp * (N + 0.2), zh * 0.96); }
+  // lead ends: a thin rule under every 12th row
+  bx.strokeStyle = FARBE.linie; bx.lineWidth = 1;
+  for (let i = Math.max(0, erste - 1); i <= s.reihe; i++) if (i % 12 === 0 && i > 0) { bx.beginPath(); bx.moveTo(x0 - sp * 0.6, y(i) - zh * 0.5); bx.lineTo(x(N - 1) + sp * 0.6, y(i) - zh * 0.5); bx.stroke(); }
+  // the lines of the treble and the followed bell
+  const folge = +$('folge').value;
+  for (const [glocke, farbe, breite] of [[1, FARBE.treble, 2], [folge, FARBE.folge, 3]]) {
+    bx.strokeStyle = farbe; bx.lineWidth = breite; bx.beginPath();
+    for (let i = Math.max(0, erste - 1); i <= s.reihe; i++) { const p = zug.reihen[i].indexOf(String(glocke)); i === Math.max(0, erste - 1) ? bx.moveTo(x(p), y(i)) : bx.lineTo(x(p), y(i)); }
+    bx.stroke();
+  }
+  bx.font = `${Math.round(zh * 0.62)}px "Courier New", monospace`; bx.textAlign = 'center'; bx.textBaseline = 'middle';
+  for (let i = Math.max(0, erste - 1); i <= s.reihe; i++) {
+    const row = zug.reihen[i], aktuell = i === s.reihe;
+    const band = aktuell && ruhig.matches && laeuft;
+    for (let p = 0; p < N; p++) {
+      const g = row[p];
+      // the striking bell is marked only when motion is allowed: a mark moving along the row is the time
+      const schlaegt = aktuell && p === s.glocke && laeuft && !ruhig.matches;
+      if (g === '1' || +g === folge || schlaegt) {
+        bx.fillStyle = band ? '#e3dccd' : FARBE.papier; bx.beginPath(); bx.arc(x(p), y(i), zh * 0.42, 0, 7); bx.fill();
+      }
+      if (schlaegt) { bx.fillStyle = '#e3dccd'; bx.beginPath(); bx.arc(x(p), y(i), zh * 0.46, 0, 7); bx.fill(); }
+      bx.fillStyle = g === '1' ? FARBE.treble : +g === folge ? FARBE.folge : FARBE.tinte;
+      bx.fillText(g, x(p), y(i));
+    }
+  }
+  // before anything is rung the book says what it is for
+  if (!laeuft && zug.reihen.length === 1) {
+    bx.fillStyle = FARBE.blass; bx.font = `italic ${Math.max(13, Math.round(sp * 0.22))}px Georgia, serif`;
+    bx.fillText('Each change is written here, one row per line.', W / 2, y(0) + zh * 1.4);
+  }
+  bx.restore();
+}
+function zeichneKarte(s) {
+  const [W, H] = passe(karte);
+  kx.fillStyle = FARBE.papier; kx.fillRect(0, 0, W, H);
+  const sp = 36, ze = 20, rx = (W - 8) / sp, ry = (H - 8) / ze, gr = Math.min(rx, ry) * 0.78;
+  const jetztRang = rang(zug.reihen[s.reihe]);
+  for (let k = 0; k < 720; k++) {
+    const c = k % sp, r = Math.floor(k / sp);
+    const v = zug.gesehen[k];
+    // rows are worked out at most one row ahead of the sound, so the map may lead the book by one row
+    kx.fillStyle = v === 0 ? FARBE.leer : v === 2 ? FARBE.doppelt : FARBE.voll;
+    kx.fillRect(4 + c * rx + (rx - gr) / 2, 4 + r * ry + (ry - gr) / 2, gr, gr);
+  }
+  const c = jetztRang % sp, r = Math.floor(jetztRang / sp);
+  kx.strokeStyle = FARBE.jetzt; kx.lineWidth = 2.5;
+  kx.strokeRect(4 + c * rx + (rx - gr) / 2 - 2, 4 + r * ry + (ry - gr) / 2 - 2, gr + 4, gr + 4);
+  if (gezeigtK >= 0) {
+    const c2 = gezeigtK % sp, r2 = Math.floor(gezeigtK / sp);
+    kx.strokeStyle = FARBE.tinte; kx.lineWidth = 1.5;
+    kx.strokeRect(4 + c2 * rx + (rx - gr) / 2 - 1.5, 4 + r2 * ry + (ry - gr) / 2 - 1.5, gr + 3, gr + 3);
+  }
+}
+// pointing at the map: which row is this square, and when was it rung
+let gezeigtK = -1;
+function zeigeAuf(ev) {
+  const r = karte.getBoundingClientRect(), rx = (r.width - 8) / 36, ry = (r.height - 8) / 20;
+  const c = Math.floor((ev.clientX - r.left - 4) / rx), z = Math.floor((ev.clientY - r.top - 4) / ry);
+  if (c < 0 || c >= 36 || z < 0 || z >= 20) return;
+  // pointing is quiet for a screen reader; the arrow keys below make it speak
+  $('zeige').setAttribute('aria-live', 'off');
+  nenne(z * 36 + c);
+}
+function nenne(k) {
+  if (k === gezeigtK) return;
+  gezeigtK = k;
+  const row = zeile(k), wann = [];
+  const bis = Math.min(zug.reihen.length, geplant || 1);
+  for (let i = 0; i < bis; i++) if (zug.reihen[i] === row) wann.push(i);
+  $('zeige').textContent = `${row}: ` + (wann.length === 0 ? 'not rung yet.'
+    : wann.length === 1 ? (wann[0] === 0 ? 'rounds, where every touch starts.' : `rung at change ${wann[0]}.`)
+    : `rung at changes ${wann.join(', ')}.`);
+  zeichneKarte(sichtbar());
+}
+karte.addEventListener('pointermove', zeigeAuf);
+karte.addEventListener('pointerdown', zeigeAuf);
+// the same with the keyboard: arrows move one square, Home goes to the row now sounding
+const SCHRITTE = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -36, ArrowDown: 36 };
+karte.addEventListener('keydown', ev => {
+  const d = SCHRITTE[ev.key];
+  if (d === undefined && ev.key !== 'Home') return;
+  ev.preventDefault();
+  const hier = rang(zug.reihen[sichtbar().reihe]);
+  const k = ev.key === 'Home' || gezeigtK < 0 ? hier : Math.min(719, Math.max(0, gezeigtK + d));
+  $('zeige').setAttribute('aria-live', 'polite');
+  nenne(k);
+});
+karte.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'mouse') return; gezeigtK = -1; zeichneKarte(sichtbar()); });
+function zahlen(s) {
+  const n = s.reihe, verschieden = zug.gesehen.reduce((a, v) => a + (v > 0), 0);
+  $('zahlen').textContent = `Changes: ${n}. Different rows: ${verschieden} of 720.` + (zug.falsch ? ` Rows that came again: ${zug.falsch}.` : '') +
+    (zug.gerufen.length ? ` Calls: ${zug.gerufen.filter(c => c === 'bob').length} bobs, ${zug.gerufen.filter(c => c === 'single').length} singles.` : '');
+  blick();
+}
+// the look-ahead line follows the rows worked out, which may be up to one row ahead of the sound
+function blick() {
+  const an = $('voraus').checked, v = an && !beendet ? vorausschau(zug) : null;
+  $('blick').hidden = !v;
+  $('blick').innerHTML = blickText(v);
+}
+let gezeigt = -1;
+function bild() {
+  const s = sichtbar();
+  zeichneBuch(s);
+  if (s.reihe !== gezeigt) { gezeigt = s.reihe; zeichneKarte(s); zahlen(s); }
+}
+function lauf() { bild(); if (laeuft || (zug.fertig && !beendet)) requestAnimationFrame(lauf); }
+
+// ---- words
+let beendet = false;
+function meldeRuf(art) {
+  const vor = ich ? `Lead ${zug.lead} of 60. ` : '';
+  spaeter(() => { if (laeuft) sag(vor + (art === 'bob' ? 'Bob. At this lead end the bell in 4th place stays, as the treble does, and the other two pairs swap.' : 'Single. At this lead end only the bells in 5th and 6th place swap.')); });
+}
+function spaeter(f) { const ziel = reiheBeginn(zug.reihen.length - 1); setTimeout(f, Math.max(0, (ziel - jetzt()) * 1000)); }
+function sag(t) { $('stand').textContent = t; }
+function ende() {
+  beendet = true; knoepfe();
+  const n = zug.reihen.length - 1;
+  if (zug.fertig === 'extent') sag(`Rounds, after 720 changes. Every row once: that was an extent.`);
+  else if (zug.fertig === 'true') sag(`That's rounds, after ${n} changes. The touch was true: no row came twice. ${720 - n} rows were never rung.`);
+  else if (zug.fertig === 'false') sag(`That's rounds, after ${n} changes, but ${zug.falsch} ${zug.falsch === 1 ? 'row' : 'rows'} came twice, so the touch was false.`);
+  else sag(`Stand. ${n} changes rung.`);
+  bild();
+}
+function knoepfe() {
+  $('los').textContent = laeuft ? 'Ringing' : beendet || zug.reihen.length > 1 ? 'Ring again' : 'Start ringing';
+  $('los').disabled = $('ich').disabled = laeuft;
+  $('ich').textContent = laeuft && ich ? 'Ringing an extent' : 'Ring an extent for me';
+  $('bob').disabled = $('single').disabled = !laeuft || ich;
+  $('halt').disabled = !laeuft;
+}
+
+function beginne(selbst) {
+  if (laeuft) return;
+  ich = selbst === true;
+  if (!ac) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { ac = new AC(); baueAusgang(ac, ac.destination); }
+    } catch (_) { ac = null; }
+  }
+  if (ac && ac.state === 'suspended') ac.resume();
+  zug = neuerZug(); zug.gesehen[rang(RUNDEN)] = 1;
+  laeuft = true; beendet = false; geplant = 0; gezeigt = -1; basis = 0;
+  start = jetzt() + 0.3;
+  sag(ich ? 'Rounds, then away. I make the calls this time: 7 bobs and 10 singles over 60 leads. Stand stops it.'
+          : 'Rounds, then away. Call Bob or Single whenever you like.');
+  knoepfe();
+  clearInterval(timer); timer = setInterval(plane, 60); plane();
+  requestAnimationFrame(lauf);
+}
+function stehe() {
+  if (!laeuft) return;
+  laeuft = false; clearInterval(timer);
+  // the rows already scheduled still sound; the book stops at the row we are in
+  zug.reihen.length = Math.min(zug.reihen.length, sichtbar().reihe + 1);
+  geplant = zug.reihen.length; zaehleNeu(zug);
+  ende();
+}
+function ruf(art) {
+  if (!laeuft || zug.fertig || ich) return;
+  rufe(art);
+  blick();
+  sag(art === 'bob' ? 'Bob called. It comes at the next lead end.' : 'Single called. It comes at the next lead end.');
+}
+$('los').addEventListener('click', () => beginne(false));
+$('ich').addEventListener('click', () => beginne(true));
+$('tempo').addEventListener('change', e => setzeTempo(e.target.value));
+$('halt').addEventListener('click', stehe);
+$('bob').addEventListener('click', () => ruf('bob'));
+$('single').addEventListener('click', () => ruf('single'));
+$('folge').addEventListener('change', () => { hebeHervor(); bild(); });
+$('voraus').addEventListener('change', blick);
+document.addEventListener('keydown', e => {
+  if (e.target && /^(SELECT|BUTTON)$/.test(e.target.tagName) && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.key === ' ') { e.preventDefault(); if (!e.repeat) laeuft ? stehe() : beginne(false); }
+  else if (ich) return;
+  else if (e.key === 'b' || e.key === 'B') ruf('bob');
+  else if (e.key === 's' || e.key === 'S') ruf('single');
+});
+addEventListener('resize', bild);
+bild();
+window.__ring = { wechsel, rang, zeile, ZUSAMMENSETZUNG, TEILE, NOMINAL_TEIL, neuerZug, naechsteReihe, rufe, vorausschau, blickText, get zug() { return zug; } };
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@ The note comes late, as if from next door.
 He bends a little more; it climbs.
 His knee starts to shake it without being asked.
 
-Behind him the boards he cut this morning
+Behind him the boards he cut by daylight
 hold up the roof and do not hum.
 Same steel, he says to no one,
 and lets it ring until it doesn't.

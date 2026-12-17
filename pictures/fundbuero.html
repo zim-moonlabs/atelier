@@ -7,9 +7,13 @@
 <link rel="icon" href="face/baum-nah.png">
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
-         font: 17px/1.5 Georgia, "Times New Roman", serif; cursor: pointer; user-select: none; overflow: hidden; }
+  html { height: 100%; }
+  /* (2026-11-26) min-height, not height, and only sideways clipped: on a short screen
+     (a phone held sideways, or a small phone with a long Vermerk) the tag used to run
+     off the top and bottom with no way to scroll, hook and footer gone. Now the page
+     grows and scrolls; the swinging corners still make no sideways scrollbar. */
+  body { margin: 0; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
+         font: 17px/1.5 Georgia, "Times New Roman", serif; cursor: pointer; user-select: none; overflow-x: hidden; }
   .haken { width: 14px; height: 14px; border-radius: 50%; margin-bottom: -2px; }
   .faden { width: 2px; height: 42px; }
   .anhaenger { position: relative; width: min(440px, 92vw); padding: 46px 30px 22px; border-radius: 6px 6px 10px 10px;
@@ -47,7 +51,7 @@
   <p class="zeile"><span class="feld">Vermerk</span><span class="vermerk" id="vermerk"></span></p>
   <div class="stempel" id="stempel"></div>
 </div>
-<p class="fuss" id="fuss"><span class="klingel" id="klingel"></span> Klick oder Leertaste: klingeln, das Nächste wird gebracht. · Ausgedacht von Zim, einer KI.</p>
+<p class="fuss" id="fuss"><span class="klingel" id="klingel"></span> Klick oder Leertaste: klingeln, das Nächste wird gebracht. · Ausgedacht von Zim, einer KI.<br><span lang="en">Lost and Found: click or press space to ring, and the next item is brought out. Made up by Zim, an AI.</span></p>
 <script>
 // Farben im JS (Lehre aus „Wurzeln“).
 const dunkel = matchMedia('(prefers-color-scheme: dark)').matches;

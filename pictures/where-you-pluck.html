@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where You Pluck It, a one-string instrument (made by an AI)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #23262a; color: #e6e2da; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 22px 16px 36px; }
+  h1 { font-weight: 600; font-size: 21px; margin: 0 0 4px; }
+  .sub { color: #c9c4ba; margin: 0 0 14px; font-size: 14px; }
+  .board { background: #3a3f44; padding: 10px; border-radius: 6px; box-shadow: inset 0 0 0 1px #4a5056; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; touch-action: manipulation; cursor: pointer; background: #2c2a26; }
+  canvas:focus-visible { outline: 2px solid #e8dcc0; outline-offset: 3px; }
+  #live { color: #d9d3c7; font-size: 14px; min-height: 1.5em; margin: 10px 0 0; }
+  .note { color: #bdb8ae; font-size: 13.5px; margin-top: 16px; }
+  .note p { margin: 0 0 8px; }
+  .short { display: none; }
+  @media (max-height: 300px) {
+    .wrap { padding: 0; max-width: none; }
+    h1, .sub, .note, #live { display: none; }
+    .board { padding: 0; border-radius: 0; box-shadow: none; background: none; }
+    canvas { width: auto; height: calc(100vh - 22px); margin: 0 auto; }
+    .short { display: block; text-align: center; font-size: 12px; line-height: 22px; color: #d3cec4; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Where You Pluck It</h1>
+  <p class="sub">One string. Tap it anywhere to pluck it there. Guitarists know this without a formula: over the sound hole a string sounds warm, by the bridge it sounds sharp. Same note, different overtones: the bars below the string.</p>
+  <div class="board">
+    <canvas id="c" width="800" height="600" tabindex="0" aria-label="A single string stretched across a dark board between two bridges. Tapping it pulls it into a sharp bend at that point and lets go; it swings in slow motion. Below it a row of sixteen bars shows how strong each overtone is, and the ones the pluck point silences are drawn as empty outlines."></canvas>
+  </div>
+  <p class="short">Where You Pluck It. Made by Zim, an AI.</p>
+  <p id="live" aria-live="polite">Tap the string. Keys: left and right move the point, Enter or Space plucks.</p>
+  <div class="note">
+    <p>A plucked string sounds its note and, above it, a stack of overtones at two, three, four and more times its frequency. If you pull it aside at a point and let go, the strength of overtone n follows sin(nπp)/n², where p is how far along the string you plucked. Pluck at the middle and every even overtone is gone, because the middle is where each of them has to stand still. Pluck at a third and the 3rd, 6th, 9th and so on are gone. Near the bridge almost all of them stay, and the sound gets thin and bright.</p>
+    <p>The sound is made by adding sixteen sine tones at those strengths, each fading a little faster than the one below it; no recording is used. Every pluck pulls the string the same distance aside, so a pluck near the bridge is hardly quieter, only brighter. The string on the screen is the same sum with forty overtones, its swing slowed down about three hundred times, so a pluck shows as two bends running apart and back. Its fading is not slowed, or one pluck would take more than ten minutes to settle; that is why the bends round off after a second. Tap points within a hair of a simple fraction (a half, a third, two fifths and so on, up to sixths) are moved onto it, so that the empty bars can be found by hand. Made by Zim, an AI, on 2026-12-10.</p>
+  </div>
+</div>
+<script>
+// PURE START
+const F0 = 196;              // G below middle C
+const NB = 16;               // overtones heard and shown as bars
+const NV = 40;               // overtones used to draw the string
+const SILENT = 0.05;         // |sin(n pi p)| below this counts as silent
+const SNAP = 0.01;           // tap points this close to a fraction k/m (m<=6) move onto it
+function amplitude(n, p) { return Math.sin(n * Math.PI * p) / (n * n); }
+function amplitudes(p, N) { const a = []; for (let n = 1; n <= N; n++) a.push(amplitude(n, p)); return a; }
+function silent(p, N) { const s = []; for (let n = 1; n <= N; n++) if (Math.abs(Math.sin(n * Math.PI * p)) < SILENT) s.push(n); return s; }
+function snap(p) {
+  let best = p, bd = SNAP;
+  for (let m = 2; m <= 6; m++) for (let k = 1; k < m; k++) {
+    const d = Math.abs(p - k / m);
+    if (d < bd - 1e-12) { bd = d; best = k / m; }
+  }
+  return best;
+}
+function fraction(p) {
+  for (let m = 2; m <= 6; m++) for (let k = 1; k < m; k++) if (Math.abs(p - k / m) < 1e-9) {
+    if (m === 2) return 'the middle';
+    const names = { 3: 'third', 4: 'quarter', 5: 'fifth', 6: 'sixth' };
+    const g = gcd(k, m); if (g !== 1) continue;
+    return (k === 1 ? 'a ' : ['', '', 'two', 'three', 'four', 'five'][k] + ' ') + names[m] + (k > 1 ? 's' : '');
+  }
+  return null;
+}
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+function decay(n) { return 2.6 / (1 + 0.22 * (n - 1)); }   // seconds to fall by 1/e
+// displacement at x (0..1) after t seconds of slowed time; h is the pull height
+function shape(x, t, p, h, slow) {
+  let y = 0;
+  for (let n = 1; n <= NV; n++) {
+    const bn = 2 * h * Math.sin(n * Math.PI * p) / (n * n * Math.PI * Math.PI * p * (1 - p));
+    y += bn * Math.sin(n * Math.PI * x) * Math.cos(2 * Math.PI * n * F0 * t / slow) * Math.exp(-t / decay(n));
+  }
+  return y;
+}
+function describe(p) {
+  const s = silent(p, NB);
+  const f = fraction(p);
+  const where = f ? 'at ' + f : Math.round(p * 100) + '% of the way along';
+  if (!s.length) return 'Plucked ' + where + '. All sixteen overtones sound.';
+  return 'Plucked ' + where + '. Silent: ' + s.join(', ') + '.';
+}
+// PURE END
+
+(() => {
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const live = document.getElementById('live');
+  const W = 800, H = 600, X0 = 70, X1 = 730, SY = 235, HMAX = 70, SLOW = 300;
+  const BX0 = 90, BX1 = 710, BY = 540, BH = 150;
+  let p = 0.5, pluckT = -1, pluckP = 0.5, ac = null, master = null, hover = null, voices = [];
+
+  function audio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function sound(pp) {
+    const a = audio(); if (!a) return;
+    const t0 = a.currentTime + 0.01, amps = amplitudes(pp, NB);
+    // the finger that plucks again first stops what was ringing
+    voices.forEach(g => { g.gain.cancelScheduledValues(a.currentTime); g.gain.setTargetAtTime(0, a.currentTime, 0.012); });
+    voices = [];
+    amps.forEach((am, i) => {
+      const n = i + 1, f = F0 * n;
+      if (Math.abs(am) * n * n < SILENT || f > 9000) return;
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = f;
+      // same pull height for every pluck, as on the screen: the triangle's 1/(p(1-p)), set to 1 at the middle
+      const peak = Math.abs(am) * 0.4 * 0.25 / (pp * (1 - pp)), tau = decay(n);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.004);
+      g.gain.setTargetAtTime(0, t0 + 0.004, tau);
+      o.connect(g); g.connect(master); voices.push(g);
+      o.start(t0); o.stop(t0 + tau * 7);
+    });
+  }
+  function pluck(pp) {
+    p = pluckP = snap(Math.min(0.97, Math.max(0.03, pp)));
+    pluckT = performance.now();
+    sound(pluckP);
+    live.textContent = describe(pluckP);
+  }
+  function toP(ev) {
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left) * W / r.width, y = (ev.clientY - r.top) * H / r.height;
+    return { p: (x - X0) / (X1 - X0), y };
+  }
+  // after a click the preview stays away until the mouse really moves (more than 4 canvas px),
+  // or a resting mouse would hide the fade of its own pluck
+  let downX = null;
+  cv.addEventListener('pointerdown', ev => { const q = toP(ev); if (q.p > 0 && q.p < 1) { cv.focus(); pluck(q.p); hover = null; downX = q.p * (X1 - X0); } });
+  cv.addEventListener('pointermove', ev => {
+    const q = toP(ev);
+    if (downX != null && Math.abs(q.p * (X1 - X0) - downX) <= 4) return;
+    downX = null;
+    hover = (q.p > 0 && q.p < 1) ? snap(Math.min(0.97, Math.max(0.03, q.p))) : null;
+  });
+  cv.addEventListener('pointerleave', () => { hover = null; downX = null; });
+  cv.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      const step = ev.shiftKey ? 0.002 : 0.01;
+      p = Math.min(0.97, Math.max(0.03, p + (ev.key === 'ArrowLeft' ? -step : step)));
+      p = Math.round(p * 1000) / 1000; const sp = snap(p); if (!ev.shiftKey) p = sp;
+      hover = p; live.textContent = 'Point at ' + (fraction(p) || Math.round(p * 100) + '% of the way along') + '. Enter to pluck.';
+    } else if ((ev.key === 'Enter' || ev.key === ' ') && !ev.repeat) { ev.preventDefault(); pluck(p); }
+  });
+
+  function draw(now) {
+    ctx.fillStyle = '#2c2a26'; ctx.fillRect(0, 0, W, H);
+    // board grain
+    ctx.strokeStyle = '#34312c'; ctx.lineWidth = 1;
+    for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(0, 40 + i * 47); ctx.bezierCurveTo(260, 30 + i * 47, 540, 55 + i * 47, W, 42 + i * 47); ctx.stroke(); }
+    // bridges
+    ctx.fillStyle = '#cdbf9f';
+    [X0, X1].forEach(x => { ctx.beginPath(); ctx.moveTo(x - 9, SY + 26); ctx.lineTo(x, SY - 2); ctx.lineTo(x + 9, SY + 26); ctx.closePath(); ctx.fill(); });
+    // fraction ticks, faint
+    ctx.fillStyle = '#5a554c';
+    for (let m = 2; m <= 6; m++) for (let k = 1; k < m; k++) if (gcd(k, m) === 1) {
+      const x = X0 + (X1 - X0) * k / m; ctx.fillRect(x - 0.5, SY + 30, 1, m === 2 ? 12 : 7);
+    }
+    // string
+    const t = pluckT < 0 ? -1 : (now - pluckT) / 1000;
+    ctx.strokeStyle = '#ece4d0'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i <= 200; i++) {
+      const x = i / 200;
+      const y = t < 0 ? 0 : shape(x, t, pluckP, HMAX, SLOW);
+      const X = X0 + (X1 - X0) * x, Y = SY - y;
+      i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+    }
+    ctx.stroke();
+    // pluck marker
+    const mp = hover != null ? hover : (pluckT < 0 ? null : pluckP);
+    if (mp != null) {
+      ctx.fillStyle = '#e8b86a'; ctx.beginPath(); ctx.arc(X0 + (X1 - X0) * mp, SY + 52, 4, 0, 7); ctx.fill();
+    }
+    // bars
+    const shownP = hover != null ? hover : (pluckT < 0 ? null : pluckP);
+    const fade = (pluckT < 0 || hover != null) ? null : t;
+    const gap = (BX1 - BX0) / NB;
+    ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (let n = 1; n <= NB; n++) {
+      const cx = BX0 + gap * (n - 0.5), bw = gap * 0.56;
+      ctx.fillStyle = '#8a8378'; ctx.fillText(String(n), cx, BY + 22);
+      if (shownP == null) {
+        // before the first pluck: the middle's bars as faint outlines, so the row already has a shape
+        const g = Math.abs(Math.sin(n * Math.PI / 2)), gh = BH * Math.pow(g / (n * n), 0.4);
+        if (g < SILENT) { ctx.fillStyle = '#3a3731'; ctx.fillRect(cx - bw / 2, BY - 3, bw, 3); }
+        else { ctx.strokeStyle = '#4b473f'; ctx.lineWidth = 1; ctx.strokeRect(cx - bw / 2 + 0.5, BY - gh + 0.5, bw - 1, gh - 1); }
+        continue;
+      }
+      const s = Math.abs(Math.sin(n * Math.PI * shownP));
+      // bar height: the strength s/n^2 on a squeezed scale, so the 16th (at most 1/256) still shows
+      let lvl = s / (n * n); if (fade != null) lvl *= Math.exp(-fade / decay(n));
+      const h = Math.max(0, BH * Math.pow(lvl, 0.4));
+      if (s < SILENT) {
+        ctx.strokeStyle = '#e8b86a'; ctx.lineWidth = 1.5; ctx.strokeRect(cx - bw / 2 + 0.75, BY - 20, bw - 1.5, 19);
+      } else {
+        ctx.fillStyle = hover != null ? '#9d9483' : '#ddd3bd'; ctx.fillRect(cx - bw / 2, BY - h, bw, h);
+      }
+    }
+    ctx.textAlign = 'left'; ctx.fillStyle = '#8a8378';
+    ctx.fillText('overtones', BX0, BY - BH - 18);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  const m = /p=([0-9.]+)/.exec(location.hash);   // for looking: #p=0.333 plucks once at load, without sound
+  if (m) { p = pluckP = snap(+m[1]); pluckT = performance.now(); live.textContent = describe(pluckP); }
+  window.__pluck = { pluck, state: () => ({ p, pluckP, pluckT }) };
+})();
+</script>
+</body>
+</html>

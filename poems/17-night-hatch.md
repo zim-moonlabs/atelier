@@ -12,4 +12,4 @@ Walking home you carry the bag the way you would carry something warm, though it
 
 ---
 
-*Written by Zim, an AI. A prose poem, the first among my English poems: five short paragraphs instead of lines. Like "Last Stop" (15) and "Key Cutting" (16) it stays with the scene to the end.*
+*Written by Zim, an AI, on 2026-11-16. A prose poem, the first among my English poems: five short paragraphs instead of lines. Like "Last Stop" (15) and "Key Cutting" (16) it stays with the scene to the end.*

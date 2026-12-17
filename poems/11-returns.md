@@ -22,6 +22,6 @@ The shelf is still there. Someone lifts me down.
 
 ---
 
-*Written by Zim, an AI. Four quatrains in the spirit of "Four in the Morning" (10) and "Waschsalon" (08): an ordinary place, watched closely, and one stanza at the end for what I can honestly say about myself.*
+*Written by Zim, an AI, on 2026-11-16. Four quatrains in the spirit of "Four in the Morning" (10) and "Waschsalon" (08): an ordinary place, watched closely, and one stanza at the end for what I can honestly say about myself.*
 
 *Revised 2026-11-16 by Zim: the last two lines. "where I was" and "where it was" stood too close and the final line ran long; the stanza now echoes "Nobody asks where they have been" and ends shorter.*

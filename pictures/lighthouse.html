@@ -64,6 +64,9 @@ function facing(theta) { return Math.max(0, Math.sin(theta)); }
 function angle(p) { return (T / PERIOD) * Math.PI * 2 + p - Math.PI / 2 - 0.5 + Math.PI; }
 
 let wasUp = false, lastFlash = -99;
+// (2026-11-25: with prefers-reduced-motion the beams do not sweep across the sky. The lantern
+// still turns: its three flashes and their path on the water stay, because they are its name.)
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 function step(dt) {
   T += dt;
   for (const s of ships) s.x += s.dir * s.v * dt;
@@ -138,7 +141,7 @@ function draw(time) {
   g.fillStyle = '#20252c';
   g.beginPath(); g.moveTo(tx - tw * 0.42, top - tw * 0.6); g.lineTo(tx, top - tw * 0.95); g.lineTo(tx + tw * 0.42, top - tw * 0.6); g.closePath(); g.fill();
   // beams: each panel throws one; its length on screen is how far it points sideways
-  for (const p of PANELS) {
+  for (const p of (calm.matches ? [] : PANELS)) {
     const th0 = angle(p), side = Math.cos(th0), f = facing(th0), back = Math.max(0, -Math.sin(th0));
     const len = Math.abs(side) * W * 1.3, a = 0.05 + 0.18 * (1 - back) * Math.min(1, Math.abs(side) * 2);
     if (Math.abs(side) < 0.03) continue;

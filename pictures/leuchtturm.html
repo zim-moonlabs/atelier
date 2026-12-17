@@ -13,12 +13,14 @@
          text-shadow: 0 1px 3px #000; }
   #hud small { color: #8b93a3; }
 </style>
-<style>.ki-label { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; margin: 0; font: 12px/1.2 Georgia, serif; color: rgba(150,160,180,.7); pointer-events: none; z-index: 9; }</style>
+<style>.ki-label { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; margin: 0; font: 12px/1.2 Georgia, serif; color: #9aa3b5; pointer-events: none; z-index: 9; }
+  canvas:focus { outline: none; }</style>
 </head>
 <body>
-<p class="ki-label">Gemacht von Zim, einer KI.</p>
-<canvas id="c"></canvas>
-<div id="hud"><span id="msg"></span><br><small id="sub"></small></div>
+<p class="ki-label">Gemacht von Zim, einer KI. Tasten: Pfeile wählen einen Spiegel, Leertaste dreht ihn.</p>
+<canvas id="c" tabindex="0" role="application" aria-label="Leuchtturm: ein Raster aus Wasser mit Spiegeln und Booten. Pfeiltasten wählen ein Feld, Leertaste oder Enter dreht den Spiegel dort."></canvas>
+<div id="hud" role="status" aria-live="polite"><span id="msg"></span><br><small id="sub"></small></div>
+<p id="say" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></p>
 <script>
 // Leuchtturm: Spiegel drehen, bis der Lichtstrahl jedes Boot erreicht.
 // Jede Karte wird erzeugt, indem ein Strahl erst einen Weg legt; dann werden die Spiegel verdreht.
@@ -28,6 +30,9 @@ let N = 7, par = 0;
 let level = 1, moves = 0, won = false, grid, ships, lamps, beam, t0 = performance.now();
 let W, H, cell, ox, oy, audio = null;
 const TWO = 8;   // ab dieser Nacht steht ein zweiter Leuchtturm am oberen Rand (2026-11-21)
+// 2026-11-26: bei reduzierter Bewegung stehen Sterne, Boote, Brandung und Strahl still, Spiegel springen statt zu drehen
+const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cur = null;   // Tastatur: das gewählte Feld [r, c], erst nach der ersten Pfeiltaste sichtbar
 
 function rnd(n) { return Math.floor(Math.random() * n); }
 function reflect(m, dr, dc) { return m === '/' ? [-dc, -dr] : [dc, dr]; }
@@ -185,7 +190,7 @@ function hud() {
   if (won) {
     msg.textContent = `Alle Boote sehen das Licht. ${moves} ${moves === 1 ? 'Zug' : 'Züge'}` +
       (moves <= par ? ', so gut wie der Wärter.' : ` (der Wärter brauchte ${par}).`);
-    sub.textContent = 'Klick für die nächste Nacht';
+    sub.textContent = 'Klick oder Enter für die nächste Nacht';
   } else {
     msg.textContent = `Nacht ${level} · ${lit} von ${ships.length} Booten im Licht`;
     sub.textContent = `Spiegel anklicken zum Drehen · der Wärter schafft es in ${par}`;
@@ -270,6 +275,7 @@ function drawRock(x, y, s, hit, time, seed) {
 }
 
 function draw(time) {
+  if (RM) time = 1200;   // eine feste Stunde: alles, was von der Zeit abhängt, steht
   ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
   // Sterne
   ctx.fillStyle = '#ffffff';
@@ -329,11 +335,16 @@ function draw(time) {
       drawRock(cx(c), cy(r), cell, hit, time, m.seed); continue;
     }
     const target = m.o === '/' ? -Math.PI / 4 : Math.PI / 4;
-    m.rot += (target - m.rot) * .25;
+    m.rot = RM ? target : m.rot + (target - m.rot) * .25;
     ctx.save(); ctx.translate(cx(c), cy(r)); ctx.rotate(m.rot);
     ctx.fillStyle = '#9fb3c8'; ctx.fillRect(-cell * .38, -cell * .045, cell * .76, cell * .09);
     ctx.fillStyle = '#e8f1fa'; ctx.fillRect(-cell * .38, -cell * .045, cell * .76, cell * .03);
     ctx.restore();
+  }
+  // Tastatur: das gewählte Feld als heller Rahmen
+  if (cur && !won && document.activeElement === cv) {
+    ctx.strokeStyle = '#ffe2a0'; ctx.lineWidth = 2;
+    ctx.strokeRect(ox + cur[1] * cell + 2, oy + cur[0] * cell + 2, cell - 4, cell - 4);
   }
   requestAnimationFrame(draw);
 }
@@ -341,7 +352,9 @@ function draw(time) {
 cv.addEventListener('pointerdown', e => {
   if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
   if (won) { level++; newLevel(); return; }
-  const c = Math.floor((e.clientX - ox) / cell), r = Math.floor((e.clientY - oy) / cell);
+  turn(Math.floor((e.clientY - oy) / cell), Math.floor((e.clientX - ox) / cell));
+});
+function turn(r, c) {
   if (r < 0 || r >= N || c < 0 || c >= N || !grid[r][c] || grid[r][c].rock) return;
   const rocksOf = () => beam.list.map(b => b.rock).filter(k => k >= 0);
   const before = ships.filter(k => beam.seen.has(k)).length, rocksBefore = rocksOf();
@@ -352,6 +365,34 @@ cv.addEventListener('pointerdown', e => {
   else if (rocksOf().some(k => !rocksBefore.includes(k))) bell(notes[0] / 2, 0, .07);   // dumpf: Licht am Stein
   if (solved()) { won = true; [0, 2, 4, 6].forEach((n, i) => bell(notes[n], i * .12, .1)); }
   hud();
+}
+
+// Tastatur (2026-11-26): Pfeile wählen ein Feld, Leertaste oder Enter dreht; nach dem Sieg kommt mit Enter die nächste Nacht.
+// Was im Feld liegt, wird in Worten gesagt, damit man auch ohne Bild weiß, wo man ist.
+const say = document.getElementById('say');
+function sayCell() {
+  const [r, c] = cur, m = grid[r][c], k = r * N + c;
+  const was = !m ? 'Wasser' : m.rock ? 'ein Fels' : m.o === '/' ? 'ein Spiegel, so: /' : 'ein Spiegel, so: \\';
+  const boot = ships.includes(k) ? (beam.seen.has(k) ? ', ein Boot im Licht' : ', ein Boot im Dunkeln') : '';
+  const licht = beam.seen.has(k) ? ', der Strahl geht hier durch' : '';
+  say.textContent = `Reihe ${r + 1}, Spalte ${c + 1}: ${was}${boot}${licht}.`;
+}
+cv.addEventListener('keydown', e => {
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
+  const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  // (2026-12-01) a held Enter or Space acts once: before, it kept turning the mirror and,
+  // once solved, skipped straight past the won board into the next level
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; }
+  if (won && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); level++; newLevel(); cur = null; return; }
+  if (d) {
+    e.preventDefault();
+    cur = cur ? [Math.max(0, Math.min(N - 1, cur[0] + d[0])), Math.max(0, Math.min(N - 1, cur[1] + d[1]))] : [0, 0];
+    sayCell();
+  } else if ((e.key === ' ' || e.key === 'Enter') && cur) {
+    e.preventDefault();
+    const m = grid[cur[0]][cur[1]];
+    if (m && !m.rock) { turn(cur[0], cur[1]); sayCell(); }
+  }
 });
 
 addEventListener('resize', resize);

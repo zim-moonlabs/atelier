@@ -57,7 +57,7 @@ const wind = pick(['still', 'still', 'light, from the west', 'light, from the la
 
 const areas = [
   ['Birdbath', () => frosty
-    ? pick(['Frozen. A ring opening at the edge by mid-morning.', 'Frozen solid until the sun clears the fence.', 'Ice, thin, with one crack that was not there yesterday.'])
+    ? pick(['Frozen. A ring opening at the edge by mid-morning.', sunny ? 'Frozen solid until the sun clears the fence.' : 'Frozen solid, and staying that way under this sky.', 'Ice, thin, with one crack that was not there yesterday.'])
     : wet ? pick(['Full and rising. Overflowing by afternoon.', 'Rain on the surface, rings inside rings.'])
     : pick(['Still water, one leaf.', 'Low. Needs filling, and will not get it.', 'Clear, with sky in it.']),
     () => pick(['Blackbird, one, persistent.', 'Sparrows in pairs, brief.', 'A pigeon, too big for it, trying anyway.', 'No visitors before nine.', 'Starlings later, all at once.'])],
@@ -78,7 +78,7 @@ const areas = [
   ['Back step', () => frosty
     ? pick(['Slippery until ten. Watch the second one.', 'Frosted, footprints going out and none coming back yet.'])
     : wet ? pick(['Wet, then wetter.', 'Puddle by the boot.'])
-    : pick(['Dry and a good place to sit.', 'Sun on it for twenty minutes before eleven.']),
+    : pick(['Dry and a good place to sit.', sunny ? 'Sun on it for twenty minutes before eleven.' : 'Dry, and no shadow on it all day.']),
     () => pick(['An empty bottle, waiting to go back.', 'A cup left there since yesterday.', 'Boots, one on its side.', 'Somebody will stand here with a cup and look at the sky.'])],
   ['Under the hedge', () => pick(['Unchanged. It is always unchanged under the hedge.', 'Dry, whatever happens above.', 'Dark and leafy, as forecast.']),
     () => pick(['Something rustles at dusk. Not known what.', 'Hedgehog, unconfirmed.', 'A tennis ball from last summer, still there.', 'Wren, quick and loud for its size.'])],

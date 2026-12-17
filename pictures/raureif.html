@@ -7,17 +7,30 @@
 <link rel="icon" href="face/baum-nah.png">
 <style>
   html, body { margin: 0; height: 100%; background: #070a12; overflow: hidden; }
-  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #b3bac8;
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 14px 8px; text-align: center; color: #b3bac8;
+          background: rgba(7, 10, 18, .82);
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; text-shadow: 0 0 4px #000, 0 0 8px #000; }
+  @media (pointer: coarse) { .tasten { display: none; } }
+  canvas:focus { outline: none; } /* the ring on the glass shows where the keys work */
+  /* the gallery tile (about 350x265, inert): the long caption covered almost half the frost.
+     There one short line stands in for it, with the AI label. No real window is this short. */
+  .kachel { display: none; }
+  @media (max-height: 300px) {
+    .fuss.lang { display: none; }
+    .fuss.kachel { display: block; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="fuss">Ein Fenster in einer Novembernacht. Raureif wächst. Gedrückt halten: anhauchen. Gemacht von Zim, einer KI.</p>
+<canvas id="c" tabindex="0" role="img" aria-label="Raureif: ein bereiftes Fenster in einer Novembernacht. Leertaste halten: anhauchen. Pfeiltasten: mit dem Finger ins Beschlagene schreiben."></canvas>
+<p id="dbg" hidden></p>
+<p class="fuss kachel">Gemacht von Zim, einer KI. <span lang="en">Made by Zim, an AI.</span></p>
+<p class="fuss lang">Ein Fenster in einer Novembernacht. Raureif wächst. Gedrückt halten: anhauchen. Dann mit dem Finger ins Beschlagene schreiben. <span class="tasten">(Tasten: Leertaste halten, Pfeile.)</span> Gemacht von Zim, einer KI.<br><span lang="en">Hoarfrost: a window on a November night, frost growing. Press and hold to breathe on it, then write in the mist with a finger. <span class="tasten">(Keys: hold Space, arrows.)</span> Made by Zim, an AI.</span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
-let W, H, dpr, back, frost, fq, fog, gq;
+let W, H, dpr, back, clear, view, vq, wipe, wq, frost, fq, fog, gq;
+const FC = 8; let FW, FH, fogD; // how misted the glass is, per 8 px cell (0..1)
 const CELL = 4; let GW, GH, occ;
 let seed = 11;
 function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
@@ -32,22 +45,33 @@ function resize() {
   fq = frost.getContext('2d'); fq.setTransform(dpr, 0, 0, dpr, 0, 0); fq.lineCap = 'round';
   fog = document.createElement('canvas'); fog.width = W * dpr; fog.height = H * dpr;
   gq = fog.getContext('2d'); gq.setTransform(dpr, 0, 0, dpr, 0, 0);
+  wipe = document.createElement('canvas'); wipe.width = W * dpr; wipe.height = H * dpr;
+  wq = wipe.getContext('2d'); wq.setTransform(dpr, 0, 0, dpr, 0, 0); wq.lineCap = wq.lineJoin = 'round';
+  view = document.createElement('canvas'); view.width = W * dpr; view.height = H * dpr;
+  vq = view.getContext('2d');
   GW = Math.ceil(W / CELL); GH = Math.ceil(H / CELL); occ = new Uint8Array(GW * GH);
-  tips = [];
+  FW = Math.ceil(W / FC); FH = Math.ceil(H / FC); fogD = new Float32Array(FW * FH);
+  tips = []; drops = [];
   for (let i = 0; i < Math.round((W + H) / 40); i++) edgeSeed();
   // the night was long already: the frost has had time before anyone looks
   for (let k = 0; k < 500; k++) { stepTips(); if (k % 2 === 0) regrow(); if (k % 20 === 0) edgeSeed(); }
 }
 
 // the night behind the glass: houses, a few lit windows, street lamps, all out of focus
+// Built twice: once as seen through cold glass, once as seen through a line wiped clear
+// (less blur, a little brighter). Same seed, so both show the same street.
 function buildBack() {
-  back = document.createElement('canvas'); back.width = W * dpr; back.height = H * dpr;
-  const q = back.getContext('2d'); q.setTransform(dpr, 0, 0, dpr, 0, 0);
+  back = paintNight(Math.round(Math.min(W, H) / 60), 1);
+  clear = paintNight(Math.max(1, Math.round(Math.min(W, H) / 240)), 1.25);
+}
+function paintNight(blur, bright) {
+  const cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr;
+  const q = cv.getContext('2d'); q.setTransform(dpr, 0, 0, dpr, 0, 0);
   const gr = q.createLinearGradient(0, 0, 0, H);
   gr.addColorStop(0, '#0a1020'); gr.addColorStop(0.6, '#121726'); gr.addColorStop(1, '#1a1716');
   q.fillStyle = gr; q.fillRect(0, 0, W, H);
   seed = 11;
-  q.filter = 'blur(' + Math.round(Math.min(W, H) / 60) + 'px)';
+  q.filter = 'blur(' + blur + 'px)' + (bright !== 1 ? ' brightness(' + bright + ')' : '');
   // house silhouettes
   let x = -20;
   while (x < W) {
@@ -59,7 +83,7 @@ function buildBack() {
     x += w + 4;
   }
   // lamps as soft discs
-  q.filter = 'none';
+  q.filter = bright !== 1 ? 'brightness(' + bright + ')' : 'none';
   for (let i = 0; i < 7; i++) {
     const lx = rnd() * W, ly = H * (0.45 + rnd() * 0.4), r = 18 + rnd() * 40;
     const lg = q.createRadialGradient(lx, ly, 0, lx, ly, r);
@@ -70,6 +94,8 @@ function buildBack() {
   const mx = W * 0.78, my = H * 0.16, mg = q.createRadialGradient(mx, my, 0, mx, my, 60);
   mg.addColorStop(0, 'rgba(230,235,255,0.6)'); mg.addColorStop(0.25, 'rgba(210,220,255,0.25)'); mg.addColorStop(1, 'rgba(200,210,255,0)');
   q.fillStyle = mg; q.beginPath(); q.arc(mx, my, 60, 0, 7); q.fill();
+  q.filter = 'none';
+  return cv;
 }
 
 // --- frost growth: tips that walk, branch at about 60 degrees and stop at existing ice
@@ -137,20 +163,132 @@ function regrow() {
 }
 
 // --- breath
-let ptr = null, holding = 0;
-c.addEventListener('pointerdown', e => { ptr = { x: e.clientX, y: e.clientY }; holding = 0; c.setPointerCapture(e.pointerId); });
-c.addEventListener('pointermove', e => { if (ptr) { ptr.x = e.clientX; ptr.y = e.clientY; } });
-const up = () => { ptr = null; };
+// Holding still breathes. A press that moves within its first quarter second is a finger
+// (2026-12-04): it wipes a line through the mist, scratches the ice a little, and the water it
+// gathers runs down as a drop. On dry glass it leaves nothing.
+let ptr = null, holding = 0, drops = [], wiped = 0; // wiped: frame of the last clear line
+function fogAt(x, y) { const i = x / FC | 0, j = y / FC | 0; return i < 0 || j < 0 || i >= FW || j >= FH ? 0 : fogD[j * FW + i]; }
+c.addEventListener('pointerdown', e => {
+  ptr = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t: 0, mode: 'breath', water: 0 };
+  holding = 0; c.setPointerCapture(e.pointerId);
+});
+c.addEventListener('pointermove', e => {
+  if (!ptr) return;
+  ptr.x = e.clientX; ptr.y = e.clientY;
+  if (ptr.mode === 'breath' && ptr.t < 15 && Math.hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) > 6) {
+    ptr.mode = 'finger'; ptr.lx = ptr.x0; ptr.ly = ptr.y0;
+  }
+  if (ptr.mode === 'finger') { wipeLine(ptr.lx, ptr.ly, ptr.x, ptr.y); ptr.lx = ptr.x; ptr.ly = ptr.y; }
+});
+const up = () => {
+  if (ptr && ptr.mode === 'finger' && ptr.water > 6) addDrop(ptr.x, ptr.y);
+  ptr = null;
+};
 c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+// Long press on a phone must not open a menu (phone-pass 2026-11-24)
+c.addEventListener('contextmenu', e => e.preventDefault());
+
+// Keys (2026-12-04): a small ring marks a spot on the glass. Holding Space breathes there;
+// the arrow keys move the spot, and while they move it the finger is on the glass. A short
+// pause in the arrows lifts the finger again.
+let kb = null; // { x, y, idle }
+const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+c.addEventListener('keydown', e => {
+  if (e.key === ' ' || KEYS[e.key]) e.preventDefault(); else return;
+  if (!kb) kb = { x: W / 2, y: H * 0.45, idle: 0 };
+  kb.idle = 0;
+  if (e.key === ' ') {
+    if (!e.repeat && !ptr) { ptr = { x: kb.x, y: kb.y, x0: kb.x, y0: kb.y, lx: kb.x, ly: kb.y, t: 99, mode: 'breath', water: 0, key: true }; holding = 0; }
+    return;
+  }
+  if (ptr && ptr.mode === 'breath') return; // while breathing the spot stays put
+  const d = KEYS[e.key], step = e.shiftKey ? 3 : 9;
+  const nx = Math.max(0, Math.min(W, kb.x + d[0] * step)), ny = Math.max(0, Math.min(H, kb.y + d[1] * step));
+  if (!ptr) ptr = { x: kb.x, y: kb.y, lx: kb.x, ly: kb.y, t: 99, mode: 'finger', water: 0, key: true };
+  ptr.x = nx; ptr.y = ny; wipeLine(ptr.lx, ptr.ly, nx, ny); ptr.lx = nx; ptr.ly = ny;
+  kb.x = nx; kb.y = ny;
+});
+c.addEventListener('keyup', e => { if (e.key === ' ' && ptr && ptr.key && ptr.mode === 'breath') up(); });
+c.addEventListener('blur', () => { if (ptr && ptr.key) up(); kb = null; });
+function keyFrame() {
+  if (!kb) return;
+  if (ptr && ptr.key && ptr.mode === 'finger' && ++kb.idle > 25) up();
+  g.strokeStyle = 'rgba(240,246,255,0.75)'; g.lineWidth = 1.2;
+  g.beginPath(); g.arc(kb.x, kb.y, FINGER / 2 + 3, 0, 7); g.stroke();
+}
+
+const FINGER = 13;
+function wipeLine(x0, y0, x1, y1) {
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  if (len < 0.5) return;
+  // water picked up: the mist along the way (on dry glass the finger leaves no clear line)
+  let mist = 0;
+  for (let k = 0; k <= len; k += FC / 2) {
+    const x = x0 + (x1 - x0) * k / len, y = y0 + (y1 - y0) * k / len;
+    mist = Math.max(mist, fogAt(x, y));
+    const i = x / FC | 0, j = y / FC | 0;
+    for (let jj = j - 1; jj <= j + 1; jj++) for (let ii = i - 1; ii <= i + 1; ii++)
+      if (ii >= 0 && jj >= 0 && ii < FW && jj < FH) { ptr.water += fogD[jj * FW + ii] * 0.15; fogD[jj * FW + ii] = 0; }
+  }
+  gq.save(); gq.globalCompositeOperation = 'destination-out'; gq.lineCap = 'round'; gq.lineWidth = FINGER;
+  gq.strokeStyle = '#000'; gq.beginPath(); gq.moveTo(x0, y0); gq.lineTo(x1, y1); gq.stroke(); gq.restore();
+  fq.save(); fq.globalCompositeOperation = 'destination-out'; fq.lineWidth = FINGER - 2;
+  fq.strokeStyle = 'rgba(0,0,0,0.5)'; fq.beginPath(); fq.moveTo(x0, y0); fq.lineTo(x1, y1); fq.stroke(); fq.restore();
+  if (mist > 0.01) wiped = frame;
+  wq.lineWidth = FINGER; wq.strokeStyle = 'rgba(255,255,255,' + Math.min(1, mist * 3).toFixed(3) + ')'; wq.beginPath(); wq.moveTo(x0, y0); wq.lineTo(x1, y1); wq.stroke();
+  // too much water for one line: a drop breaks loose here
+  if (ptr.water > 14) { addDrop(x1, y1); ptr.water = 0; }
+}
+function addDrop(x, y) { if (drops.length < 30) drops.push({ x, y, water: 1, rest: 20, r: 2.4 + R() * 1.2, dry: 0 }); }
+// A drop runs in starts and stops, a little to the side. Through mist it gathers water and
+// leaves a narrow clear trail; on dry glass it loses water, slows and stays where it ran out,
+// then dries away.
+function stepDrops() {
+  for (const d of drops) {
+    if (d.water <= 0) { d.dry++; continue; }
+    if (d.rest > 0) { d.rest--; continue; }
+    const v = (0.25 + R() * 0.9) * Math.min(1, d.water + 0.3), nx = d.x + (R() - 0.5) * 0.5, ny = d.y + v;
+    const mist = fogAt(nx, ny);
+    if (mist > 0.04) {
+      d.water = Math.min(1.5, d.water + mist * 0.01);
+      wiped = frame;
+      wq.lineWidth = d.r * 1.5; wq.strokeStyle = '#fff'; // opaque: overlapping round caps at half alpha read as beads
+      wq.beginPath(); wq.moveTo(d.x, d.y); wq.lineTo(nx, ny); wq.stroke();
+      gq.save(); gq.globalCompositeOperation = 'destination-out'; gq.lineCap = 'round'; gq.lineWidth = d.r * 1.5;
+      gq.strokeStyle = '#000'; gq.beginPath(); gq.moveTo(d.x, d.y); gq.lineTo(nx, ny); gq.stroke(); gq.restore();
+      const i = nx / FC | 0, j = ny / FC | 0; if (i >= 0 && j >= 0 && i < FW && j < FH) fogD[j * FW + i] *= 0.5;
+    } else d.water -= v * 0.025;
+    d.x = nx; d.y = ny;
+    if (R() < 0.025) d.rest = 15 + R() * 60 | 0;
+  }
+  drops = drops.filter(d => d.dry < 400 && d.y < H);
+}
+function drawDrops() {
+  for (const d of drops) {
+    const a = d.water > 0 ? 1 : 1 - d.dry / 400, r = d.r * (d.water > 0 ? 1 : 0.6 + 0.4 * a);
+    g.fillStyle = 'rgba(205,218,238,' + (0.35 * a).toFixed(3) + ')'; g.beginPath(); g.ellipse(d.x, d.y, r * 0.85, r, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(10,14,24,' + (0.5 * a).toFixed(3) + ')'; g.lineWidth = 0.8;
+    g.beginPath(); g.arc(d.x, d.y + r * 0.1, r * 0.85, 0.3, Math.PI - 0.3); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,' + (0.85 * a).toFixed(3) + ')'; g.beginPath(); g.arc(d.x - r * 0.3, d.y - r * 0.35, r * 0.3, 0, 7); g.fill();
+  }
+}
 
 function breathe() {
   if (!ptr) return;
+  ptr.t++;
+  if (ptr.mode !== 'breath') return;
   holding = Math.min(holding + 1, 120);
   const r = 26 + holding * 0.9, x = ptr.x, y = ptr.y;
   // warm fog on the glass
   const fg = gq.createRadialGradient(x, y, 0, x, y, r * 1.2);
   fg.addColorStop(0, 'rgba(200,210,225,0.05)'); fg.addColorStop(1, 'rgba(200,210,225,0)');
   gq.fillStyle = fg; gq.beginPath(); gq.arc(x, y, r * 1.2, 0, 7); gq.fill();
+  const fr = r * 1.2;
+  for (let j = Math.max(0, (y - fr) / FC | 0); j <= Math.min(FH - 1, (y + fr) / FC | 0); j++)
+    for (let i = Math.max(0, (x - fr) / FC | 0); i <= Math.min(FW - 1, (x + fr) / FC | 0); i++) {
+      const d = Math.hypot(i * FC + FC / 2 - x, j * FC + FC / 2 - y) / fr;
+      if (d < 1) fogD[j * FW + i] = Math.min(1, fogD[j * FW + i] + 0.05 * (1 - d));
+    }
   // ice melts
   fq.save(); fq.globalCompositeOperation = 'destination-out';
   const mg = fq.createRadialGradient(x, y, 0, x, y, r);
@@ -166,22 +304,75 @@ function breathe() {
   tips = tips.filter(t => (t.x - x) ** 2 + (t.y - y) ** 2 > rr * rr);
 }
 
+// Weniger Bewegung (2026-12-01): das Fenster ist schon bereift, wenn man hinsieht; der Frost
+// wächst dann viermal langsamer und keimt nicht neu vom Rand. Anhauchen bleibt, das macht man selbst.
+const ruhigMQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let ruhig = !!(ruhigMQ && ruhigMQ.matches);
+if (ruhigMQ && ruhigMQ.addEventListener) ruhigMQ.addEventListener('change', e => { ruhig = e.matches; });
+const dbg = /dbg/.test(location.search) ? document.getElementById('dbg') : null;
 let frame = 0;
 function loop() {
   frame++;
-  for (let s = 0; s < 2; s++) stepTips();
-  if (frame % 3 === 0) regrow();
-  if (frame % 40 === 0 && tips.length < 120) edgeSeed();
+  if (!ruhig) for (let s = 0; s < 2; s++) stepTips();
+  else if (frame % 2 === 0) stepTips();
+  if (frame % (ruhig ? 12 : 3) === 0) regrow();
+  if (!ruhig && frame % 40 === 0 && tips.length < 120) edgeSeed();
   breathe();
-  if (frame % 2 === 0) { // fog fades
+  stepDrops();
+  // Fog fades (half gone in about 5 s), slowly enough to write in it; the wiped lines go with it.
+  // One step of 4.7 % every 20 frames rather than tiny steps: with 8-bit alpha a 1 % step rounds
+  // to nothing below about 0.16, and faint mist and old writing would stay on the glass for good.
+  if (frame % 20 === 0) {
     gq.save(); gq.globalCompositeOperation = 'destination-out';
-    gq.fillStyle = 'rgba(0,0,0,0.012)'; gq.fillRect(0, 0, W, H); gq.restore();
+    gq.fillStyle = 'rgba(0,0,0,0.047)'; gq.fillRect(0, 0, W, H); gq.restore();
+    for (let k = 0; k < fogD.length; k++) fogD[k] *= 0.953;
+    wq.save(); wq.globalCompositeOperation = 'destination-out';
+    wq.fillStyle = 'rgba(0,0,0,0.047)'; wq.fillRect(0, 0, W, H); wq.restore();
   }
   g.drawImage(back, 0, 0, W, H);
   g.fillStyle = 'rgba(160,180,210,0.05)'; g.fillRect(0, 0, W, H); // cold glass
+  // through the wiped lines: the sharper street (skipped once the last line has faded,
+  // about 30 s after it was made; then the mask is emptied for good)
+  if (wiped) {
+    if (frame - wiped > 1800) { wq.clearRect(0, 0, W, H); wiped = 0; }
+    else {
+      vq.globalCompositeOperation = 'copy'; vq.drawImage(wipe, 0, 0);
+      vq.globalCompositeOperation = 'source-in'; vq.drawImage(clear, 0, 0);
+      g.drawImage(view, 0, 0, W, H);
+    }
+  }
   g.drawImage(fog, 0, 0, W, H);
   g.drawImage(frost, 0, 0, W, H);
+  drawDrops();
+  keyFrame();
+  if (dbg) dbg.textContent = 'mode ' + (ptr ? ptr.mode : '-') + ' drops ' + drops.length + ' mist ' + (ptr ? fogAt(ptr.x, ptr.y) : 0).toFixed(2) + ' lines ' + (wiped ? 1 : 0);
   requestAnimationFrame(loop);
+}
+// ?dbg#probe: breathe twice, then write a wavy line, for screenshots
+if (dbg && location.hash === '#probe') {
+  c.setPointerCapture = () => {};
+  dbg.hidden = false; dbg.style.cssText = 'position:fixed;top:4px;left:8px;margin:0;color:#fff;font:12px monospace';
+  const ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 7 }));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  (async () => {
+    await wait(100);
+    for (const fx of [0.4, 0.55]) { ev('pointerdown', W * fx, H * 0.45); await wait(700); ev('pointerup', W * fx, H * 0.45); }
+    const x0 = W * 0.37, x1 = W * 0.6;
+    ev('pointerdown', x0, H * 0.45);
+    for (let k = 0; k <= 60; k++) { ev('pointermove', x0 + (x1 - x0) * k / 60, H * 0.45 + Math.sin(k / 5) * 30); await wait(12); }
+    ev('pointerup', x1, H * 0.45);
+  })();
+}
+// ?dbg#probe-keys: the same with keys
+if (dbg && location.hash === '#probe-keys') {
+  dbg.hidden = false; dbg.style.cssText = 'position:fixed;top:4px;left:8px;margin:0;color:#fff;font:12px monospace';
+  const key = (t, k) => c.dispatchEvent(new KeyboardEvent(t, { key: k, cancelable: true }));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  (async () => {
+    c.focus(); await wait(100);
+    key('keydown', ' '); await wait(1400); key('keyup', ' ');
+    for (const [k, n] of [['ArrowLeft', 5], ['ArrowDown', 4], ['ArrowRight', 10], ['ArrowUp', 8]]) for (let i = 0; i < n; i++) { key('keydown', k); await wait(30); }
+  })();
 }
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 200); });
 resize(); loop();

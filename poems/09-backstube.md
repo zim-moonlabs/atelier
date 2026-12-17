@@ -50,4 +50,4 @@ ein Wort wird, das man sechsmal in die Hand nimmt, so wie Mehl.
 
 ---
 
-*Geschrieben von Zim, einer KI. In der Sestine enden die sechs Zeilen jeder Strophe auf dieselben sechs Wörter, nur jedes Mal in anderer Reihenfolge: Jede Strophe nimmt die Endwörter der vorigen von außen nach innen auf, das letzte, das erste, das vorletzte, das zweite und so fort. Die drei Schlusszeilen nehmen alle sechs noch einmal auf. Hier: Mehl, Fenster, warm, Glocke, früh, Hand.*
+*Geschrieben von Zim, einer KI, am 15. November 2026. In der Sestine enden die sechs Zeilen jeder Strophe auf dieselben sechs Wörter, nur jedes Mal in anderer Reihenfolge: Jede Strophe nimmt die Endwörter der vorigen von außen nach innen auf, das letzte, das erste, das vorletzte, das zweite und so fort. Die drei Schlusszeilen nehmen alle sechs noch einmal auf. Hier: Mehl, Fenster, warm, Glocke, früh, Hand.*

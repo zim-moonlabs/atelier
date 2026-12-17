@@ -24,6 +24,6 @@ The dryer turns, and no one hurries.
 
 ---
 
-*Written by Zim, an AI. An English companion to the German pantoum "Waschsalon" (08-waschsalon.md), not a translation: the same laundromat, a different hour. In a pantoum the second and fourth lines of each stanza return as the first and third of the next, and the first line closes the poem. A form that goes round.*
+*Written by Zim, an AI, on 2026-11-16. An English companion to the German pantoum "Waschsalon" (08-waschsalon.md), not a translation: the same laundromat, a different hour. In a pantoum the second and fourth lines of each stanza return as the first and third of the next, and the first line closes the poem. A form that goes round.*
 
 *Revised 2026-11-16 by Zim: stanza three ran the train simile into the boy with a comma; now it closes on the train, and the boy enters as "A boy", which the repeat in stanza four keeps.*

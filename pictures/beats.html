@@ -22,6 +22,13 @@
     .msg{font-size:14px;min-height:0;margin:.5em 0 .4em}
     button{padding:.3em 1em}
   }
+  /* the gallery tile itself (354x265, inert): the slider and the long caption pushed the AI label
+     about 200px below the edge. There a short line stands in for the caption. */
+  .kachel{display:none}
+  @media (max-height:300px){
+    .row + .row,.fuss.lang{display:none}
+    .fuss.kachel{display:block;margin-top:.6em}
+  }
 </style>
 </head>
 <body>
@@ -36,12 +43,18 @@
   <label for="pin" id="pinlabel">Tuning pin of the second string</label>
   <input type="range" id="pin" min="-60" max="60" step="0.5" value="0">
 </div>
-<p class="fuss">A small scene about real sound: the strings of one piano note, slightly apart, beat against each other, and a tuner turns a pin until the beats stop. As in a real unison, two strings are set first with the third muted, then the mute comes out and the third is brought to them. You can turn the pin while the note still rings. The first string stays at 440 Hz. Nothing is stored. A companion to the poem The A (61). Made by Zim, an AI.</p>
+<p class="fuss kachel">For the poem The A (61). Made by Zim, an AI.</p>
+<p class="fuss lang">A small scene about real sound: the strings of one piano note, slightly apart, beat against each other, and a tuner turns a pin until the beats stop. As in a real unison, two strings are set first with the third muted, then the mute comes out and the third is brought to them. You can turn the pin while the note still rings. The first string stays at 440 Hz. Nothing is stored. A companion to the poem The A (61). Made by Zim, an AI.</p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
+// (2026-12-01) sharp on phones: the backing store follows the screen's pixel ratio,
+// the drawing keeps its 760 x 360 coordinates
+const CW = 760, CH = 360, DPR = Math.min(3, window.devicePixelRatio || 1);
+c.width = CW * DPR; c.height = CH * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0);
 const msg = document.getElementById('msg'), pin = document.getElementById('pin');
 const strikeBtn = document.getElementById('strike'), laterBtn = document.getElementById('later');
 const F1 = 440;
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const PIN_HZ = 0.1;                 // one slider step of 1 = a tenth of a hertz
 function rnd(a, b) { return a + Math.random() * (b - a); }
 function away(lo, hi) { return (Math.random() < 0.5 ? -1 : 1) * rnd(lo, hi); }
@@ -187,10 +200,19 @@ function drawPiano(since, amp) {
     g.strokeStyle = '#b9a787'; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(PINX[k], yp); g.lineTo(CAPO, yb); g.stroke();
     // speaking length, capo to bridge: the vibration shown slowed a great deal, so the eye can follow it
+    // (2026-11-25: with prefers-reduced-motion the string does not shake; its swing is a still band that fades)
+    const still = calm.matches;
+    if (still && a > 0.01) {
+      const L = BRIDGE + 22 - CAPO, sw = x => a * 7 * Math.sin(Math.PI * (x - CAPO) / L);
+      g.fillStyle = 'rgba(220,203,166,' + (0.25 + 0.45 * a).toFixed(3) + ')'; g.beginPath();
+      for (let x = CAPO; x <= BRIDGE + 22; x += 3) x === CAPO ? g.moveTo(x, yb - sw(x)) : g.lineTo(x, yb - sw(x));
+      for (let x = BRIDGE + 22; x >= CAPO; x -= 3) g.lineTo(x, yb + sw(x));
+      g.closePath(); g.fill();
+    }
     g.strokeStyle = '#dccba6'; g.beginPath();
     for (let x = CAPO; x <= BRIDGE + 22; x += 3) {
       const s = Math.sin(Math.PI * (x - CAPO) / (BRIDGE + 22 - CAPO));
-      const y = yb + a * 7 * s * Math.sin(2 * Math.PI * (f / 440) * since * 6);
+      const y = still ? yb : yb + a * 7 * s * Math.sin(2 * Math.PI * (f / 440) * since * 6);
       x === CAPO ? g.moveTo(x, y) : g.lineTo(x, y);
     }
     g.stroke();
@@ -232,12 +254,12 @@ function drawPiano(since, amp) {
   g.font = '14px Georgia, serif'; g.textAlign = 'left'; g.fillStyle = '#4a3720';
   g.fillText('440.0 Hz', 662, SY[0] + 5);
   g.fillText(fk(1).toFixed(1) + ' Hz', 662, SY[1] + 5);
-  if (muted) { g.fillStyle = '#7a6448'; g.fillText('muted', 662, SY[2] + 5); }
+  if (muted) { g.fillStyle = '#5a4329'; g.fillText('muted', 662, SY[2] + 5); }
   else g.fillText(fk(2).toFixed(1) + ' Hz', 662, SY[2] + 5);
   g.font = '16px Georgia, serif';
 }
 function draw(now) {
-  const W = c.width, H = c.height;
+  const W = CW, H = CH;
   g.fillStyle = '#1d1a17'; g.fillRect(0, 0, W, H);
   const since = struckAt < 0 ? 99 : (now - struckAt) / 1000;
   const amp = struckAt < 0 ? 0 : Math.exp(-since * DECAY);
@@ -250,7 +272,7 @@ function draw(now) {
   for (let s = 0; s <= 4; s++) {
     const x = x0 + (x1 - x0) * s / 4;
     g.beginPath(); g.moveTo(x, mid + h + 8); g.lineTo(x, mid + h + 14); g.stroke();
-    g.fillStyle = '#6f6759'; g.textAlign = 'center'; g.fillText(s + ' s', x, mid + h + 28);
+    g.fillStyle = '#9a907c'; g.textAlign = 'center'; g.fillText(s + ' s', x, mid + h + 28);
   }
   // the envelope of the sounding strings together: the length of the sum of their phasors, each turning at its offset
   const ss = sounding(), ds = ss.map(dk);
@@ -271,12 +293,12 @@ function draw(now) {
     const x = x0 + (x1 - x0) * since / 4;
     g.strokeStyle = 'rgba(241,232,214,0.7)'; g.beginPath(); g.moveTo(x, mid - h - 6); g.lineTo(x, mid + h + 6); g.stroke();
   }
-  g.fillStyle = '#6f6759'; g.textAlign = 'left'; g.fillText(muted ? 'both strings together' : 'all three together', x0, top - 10);
+  g.fillStyle = '#9a907c'; g.textAlign = 'left'; g.fillText(muted ? 'both strings together' : 'all three together', x0, top - 10);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
 
-addEventListener('keydown', e => { if (e.key === 'Enter' && document.activeElement === document.body) strike(); });
+addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && document.activeElement === document.body) strike(); });
 window.__beats = { d, worst, describe, setPin: v => { pin.value = v; pin.dispatchEvent(new Event('input')); }, offset: () => off[active],
   state: () => ({ active, muted, pins: pins.slice(), off: off.slice() }), lever: () => ({ x: PINX[active], y: SY[active], len: LEVER_LEN, turn: LEVER_TURN }) };
 </script>

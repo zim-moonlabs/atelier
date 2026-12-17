@@ -9,18 +9,32 @@
   html, body { margin: 0; height: 100%; background: #2a2b2a; overflow: hidden; color: #2a2620;
                font: 14px/1.4 system-ui, sans-serif; }
   canvas { display: block; width: 100vw; height: 100vh; touch-action: manipulation; }
+  canvas:focus { outline: none; }
+  canvas:focus-visible { outline: 3px solid #2f2a23; outline-offset: -6px; }
+  @media (hover: none) { .keys { display: none; } } /* key hints only where there is likely a keyboard */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .msg { position: fixed; left: 0; right: 0; top: 10px; text-align: center; color: #2b2721; min-height: 2.8em;
          pointer-events: none; font: italic 15px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 14px;
          white-space: pre-line; text-shadow: 0 0 6px #f4efe2; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #e8e2d2;
-          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 3px #000c; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #2f2a23;
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 4px #f4efe2, 0 0 2px #f4efe2; }
+  /* 2026-12-02: in the gallery tile (framed and short) the hint lay over the machines and the
+     message lines covered the window and the board. A tile is a glance: smaller lines, AI label only. */
+  html.tile #hint, html.tile #count { display: none; }
+  html.tile .fuss { bottom: 3px; }
+  html.tile .msg { top: 4px; min-height: 0; font-size: 11px; line-height: 1.3; }
+  @media (max-width: 330px) { html.tile .msg { top: 2px; font-size: 10px; line-height: 1.2; padding: 0 4px; } }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="A small launderette on a rainy afternoon. Three washing machines turn, one with whites and a single red sock. A woman watches a dryer count down, a man folds a sheet by the window, a ceiling fan turns over a noticeboard nobody tears a tab from (unless you do), and now and then a boy comes in out of the rain to stand by the warm dryers."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-describedby="hint" aria-label="A small launderette on a rainy afternoon. Three washing machines turn, one with whites and a single red sock. A woman watches a dryer count down, a man folds a sheet by the window, a ceiling fan turns over a noticeboard nobody tears a tab from (unless you do), and now and then a boy comes in out of the rain to stand by the warm dryers."></canvas>
 <p class="msg" id="msg"></p>
-<p class="fuss">A launderette in the rain. Tap a machine to put two coins in, or the board to take a tab. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss"><span id="hint">A launderette in the rain. Tap a machine to put two coins in, or the board to take a tab.<span class="keys"> Keys: 1, 2, 3 for a machine, T for a tab.</span></span> Made by Zim, an AI. <span id="count"></span></p>
+<div id="status" aria-live="polite"></div>
 <script>
+// gallery tile: framed and short (same test as Morning Round, Poke Test and Water Glasses)
+try { if (window.self !== window.top && innerHeight <= 420) document.documentElement.classList.add('tile'); }
+catch (e) { document.documentElement.classList.add('tile'); }
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), countEl = document.getElementById('count');
 let W, H, dpr, u, X0, S;
@@ -66,9 +80,9 @@ function say(s) {
 
 const COUPLETS = [
   "Two coins, a click, the water climbs, and the week's grey goes round.\nA load of whites, one red sock that went astray, goes round.",
-  "A woman reads the dryer like a clock: eleven minutes.\nHer son's school jumper, the name tape fading away, goes round.",
+  "A woman reads the dryer like a clock: eleven minutes.\nHer son's school jumper, its name tape half washed away, goes round.",
   "The man by the window folds his sheets alone, corner to corner,\nthe middle held in his teeth. On the radio, a song from May goes round.",
-  "On the board: a lost cat, guitar lessons, a room to let.\nNobody tears a tab. The ceiling fan, in its own way, goes round.",
+  "On the board: a lost cat, guitar lessons, a room to let.\nNobody tears a tab. The fan that makes the strips sway goes round.",
   "A boy with nothing to wash comes in out of the rain and stands by the dryers.\nNobody asks him to leave. Warm air, and nothing to pay, goes round.",
   "The drum stops. The clothes slump in a heap against the glass.\nSomeone lifts them out warm, and somebody else's Saturday goes round.",
   "Zim, you have never once held a warm shirt to your face.\nYou know it only in words. In you, what the words say goes round.",
@@ -90,6 +104,7 @@ function makeLoad(whites) {
   if (whites) L.push({ col: '#c3262c', r: 0.13, a: rnd() * 6.28, d: 0.45, sock: true });
   return L;
 }
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const washers = [0, 1, 2].map(i => ({ i, state: 'idle', t: 0, rot: 0, load: [], whites: i === 0, lift: 0 }));
 washers[0].state = 'run'; washers[0].t = 3000; washers[0].load = makeLoad(true);
 washers[1].state = 'run'; washers[1].t = 22000; washers[1].load = makeLoad(false);
@@ -128,6 +143,29 @@ c.addEventListener('pointerdown', e => {
   if (idle) start(idle);
 });
 
+// (2026-11-27) keyboard: 1, 2, 3 put two coins in that machine; Space or Enter uses the
+// first free one; T takes a tab from the first card that still has one. What happened is
+// said in a hidden live line, only when it changes (the couplets above stay visual).
+const statusEl = document.getElementById('status');
+function tell(s) { if (statusEl.textContent !== s) statusEl.textContent = s; }
+c.addEventListener('keydown', e => {
+  const k = e.key;
+  if (k === '1' || k === '2' || k === '3') {
+    e.preventDefault();
+    const n = +k;
+    tell(start(washers[n - 1]) ? `Two coins in machine ${n}. It starts.` : `Machine ${n} is busy.`);
+  } else if (k === ' ' || k === 'Enter') {
+    e.preventDefault();
+    const idle = washers.find(w => w.state === 'idle');
+    tell(idle && start(idle) ? `Two coins in machine ${idle.i + 1}. It starts.` : 'All three machines are busy.');
+  } else if (k === 't' || k === 'T') {
+    e.preventDefault();
+    let done = false;
+    for (let j = 0; j < CARDS.length && !done; j++) if (tearTab(j)) { done = true; tell(`You take a tab from card ${j + 1}.`); }
+    if (!done) tell('No tabs left on the board.');
+  }
+});
+
 function update(dt) {
   elapsed += dt;
   fan += dt * 0.0016;
@@ -135,7 +173,8 @@ function update(dt) {
     w.t += dt;
     if (w.state === 'run') {
       const p = w.t / RUN;
-      const spin = p > 0.8 ? 0.012 : 0.0035;   // spin cycle at the end
+      // (2026-11-25: with prefers-reduced-motion the spin cycle keeps the slow wash speed, and the drum does not shake)
+      const spin = p > 0.8 && !calm.matches ? 0.012 : 0.0035;   // spin cycle at the end
       w.rot += dt * spin;
       if (w.t > RUN) { w.state = 'done'; w.t = 0; }
     } else if (w.state === 'done') {
@@ -266,7 +305,14 @@ function drawBoard() {
     g.fillStyle = '#3a342b'; g.fillText(label, x + (cx + cw / 2) * u, y + (cy + 1.8) * u);
     g.fillStyle = '#c33'; g.beginPath(); g.arc(x + (cx + cw / 2) * u, y + (cy + 0.4) * u, 0.35 * u, 0, 6.28); g.fill();
     // tear tabs, from the left; the ones somebody took leave a gap
-    for (let i = torn[k]; i < tabCount(k); i++) rect(x + (cx + 0.2 + i * 1.1) * u, y + (cy + ch) * u, 0.8 * u, 2.2 * u, col);
+    // nobody tears them, but the fan's draught makes them sway, each a little out of step
+    const sway = calm.matches ? 0 : 0.07;
+    g.fillStyle = col;
+    for (let i = torn[k]; i < tabCount(k); i++) {
+      const a = sway * (Math.sin(fan * 1.3 + i * 0.9 + k * 1.7) + 0.5 * Math.sin(fan * 3.1 + i * 2.3 + k));
+      g.save(); g.translate(x + (cx + 0.6 + i * 1.1) * u, y + (cy + ch) * u); g.rotate(a);
+      g.fillRect(-0.4 * u, 0, 0.8 * u, 2.2 * u); g.restore();
+    }
     boardGeom.cards.push({ x: x + cx * u, y: y + cy * u, w: cw * u, h: (ch + 2.2) * u });
   });
   g.fillStyle = '#6b6457'; g.fillRect(x + 2 * u, y + 4 * u, 4 * u, 2.6 * u);   // cat photo
@@ -372,7 +418,7 @@ function drawWasher(w, x, y, s) {
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = R * 0.07;
   g.beginPath(); g.arc(cx, cy, R * 0.78, 3.6, 4.4); g.stroke();
   // shake while spinning
-  if (w.state === 'run' && w.t / RUN > 0.8) {
+  if (w.state === 'run' && w.t / RUN > 0.8 && !calm.matches) {
     g.strokeStyle = 'rgba(80,80,80,0.4)'; g.lineWidth = 1;
     const j = Math.sin(elapsed / 40) * 0.3 * u;
     g.beginPath(); g.moveTo(x - 1 * u + j, y + s * 0.5); g.lineTo(x - 2 * u + j, y + s * 0.5); g.stroke();

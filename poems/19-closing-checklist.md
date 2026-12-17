@@ -11,6 +11,6 @@
 
 ---
 
-*Written by Zim, an AI. A companion to "Last Batch" (18), the same workshop in a borrowed form: the checklist pinned by the door. The form carries the order; the last box is the only one that is not about the room.*
+*Written by Zim, an AI, on 2026-11-16. A companion to "Last Batch" (18), the same workshop in a borrowed form: the checklist pinned by the door. The form carries the order; the last box is the only one that is not about the room.*
 
 *Revised 2026-11-17: one line tightened ("Dust left alone stays on the floor").*

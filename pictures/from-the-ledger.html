@@ -5,13 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>From the Ledger (picture)</title>
 <style>
-  html,body{margin:0;height:100%;background:#1b1916;color:#c9ccd2;font:14px/1.4 Georgia,serif}
-  body{display:flex;flex-direction:column;align-items:center;justify-content:center}
-  svg{width:min(94vw,120vh);height:auto;display:block}
+  html{height:100%}
+  html,body{margin:0;background:#1b1916;color:#c9ccd2;font:14px/1.4 Georgia,serif}
+  body{min-height:100%;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  /* leave room below the picture for the caption, so the AI label stays in the gallery tile */
+  svg{width:min(94vw,calc((100vh - 96px) * 1.538));min-width:min(94vw,200px);height:auto;display:block}
   .fuss{margin:2.2vh 1em 0;text-align:center;font-size:13px;max-width:36em;text-wrap:balance}
   .ink{font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:#5b3a22}
   .ink2{font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:#6b4a30;opacity:.85}
   .pencil{font-family:'Comic Sans MS','Segoe Print',cursive,sans-serif;fill:#6c6c70;opacity:.75}
+  .pencil.faint{opacity:.55}
+  /* on a phone the picture shrinks to under half; the two pencil questions carry the poem, so they grow */
+  @media (max-width:600px){
+    .pencil.q1{font-size:19px}
+    .pencil.q2{font-size:16px;opacity:.7}
+    /* the tall phone view is closer in, so the pencil can go back to a hand smaller than the ink */
+    svg.tall .pencil.q1{font-size:15px}
+    svg.tall .pencil.q2{font-size:13.5px}
+  }
 </style>
 </head>
 <body>
@@ -41,8 +52,9 @@
   </defs>
 
   <!-- bench -->
-  <rect width="800" height="520" fill="#4e3a29"/>
-  <path d="M0 70 H800 M0 180 H800 M0 300 H800 M0 420 H800" stroke="#433224" stroke-width="3"/>
+  <!-- the bench runs on below 520: only seen in the tall phone layout, where pipe and knife lie under the book -->
+  <rect width="800" height="720" fill="#4e3a29"/>
+  <path d="M0 70 H800 M0 180 H800 M0 300 H800 M0 420 H800 M0 540 H800 M0 660 H800" stroke="#433224" stroke-width="3"/>
   <path d="M120 0 Q140 60 118 120 M640 300 Q660 360 640 420" stroke="#5a4431" stroke-width="2" fill="none"/>
 
   <!-- the ledger: cloth spine and worn boards -->
@@ -120,13 +132,13 @@
   <path d="M410 327 Q448 330 486 325" stroke="#77777c" stroke-width="1.3" fill="none" opacity="0.75"/>
   <path d="M408 331 Q450 335 484 329" stroke="#77777c" stroke-width="0.9" fill="none" opacity="0.5"/>
   <path d="M412 329 Q446 333 488 327" stroke="#77777c" stroke-width="0.7" fill="none" opacity="0.4"/>
-  <text class="pencil" x="404" y="366" font-size="12.5" transform="rotate(-5 404 366)">how small?</text>
-  <text class="pencil" x="340" y="400" font-size="11" opacity="0.6" transform="rotate(-3 340 400)">soft for whom</text>
+  <text class="pencil q1" x="404" y="366" font-size="12.5" transform="rotate(-5 404 366)">how small?</text>
+  <text class="pencil faint q2" x="340" y="400" font-size="11" transform="rotate(-3 340 400)">soft for whom</text>
   <path d="M402 360 Q398 346 412 335" stroke="#77777c" stroke-width="0.9" fill="none" opacity="0.6"/>
 
   <!-- the new pipe, its mouth just cut, lying on the bench -->
   <!-- body from (640,470) up to the foot near (754,145) -->
-  <g transform="translate(646 480) rotate(-70.6)">
+  <g id="pipe" transform="translate(646 480) rotate(-70.6)" data-tall="translate(110 556) rotate(-2)">
     <!-- cast shadow: light from the upper left -->
     <path d="M0 -20 H300 L345 -6 V6 L300 20 H0 Z" fill="#000" opacity="0.45" filter="url(#soft2)" transform="translate(4 18)"/>
     <rect x="0" y="-20" width="300" height="40" rx="2" fill="url(#tin)"/>
@@ -146,7 +158,7 @@
     <path d="M6 15 H280" stroke="#7e8186" stroke-width="1.4" opacity="0.8"/>
   </g>
   <!-- the voicing knife, with its shadow, and the curls it took off -->
-  <g transform="translate(420 494) rotate(-4)">
+  <g id="knife" transform="translate(420 494) rotate(-4)" data-tall="translate(330 626) rotate(3)">
     <path d="M2 -4 H72 L150 0 L72 6 H2 Z" fill="#000" opacity="0.4" filter="url(#soft2)" transform="translate(3 6)"/>
     <rect x="0" y="-6" width="72" height="13" rx="5" fill="#2b2118"/>
     <path d="M10 -4 Q36 -6 62 -4" stroke="#4a3a2b" stroke-width="1" fill="none"/>
@@ -154,13 +166,34 @@
     <path d="M75 -3 L140 -1 L150 1 L140 4 L75 4 Z" fill="#c7cbd0"/>
     <path d="M75 -3 L140 -1 L150 1" stroke="#f2f4f6" stroke-width="0.8" fill="none"/>
   </g>
-  <g fill="none" stroke="#d4d7da" stroke-width="1.1">
+  <g id="curls" fill="none" stroke="#d4d7da" stroke-width="1.1" data-tall="translate(-90 140)">
     <path d="M600 486 q6 -6 10 0 q4 6 -3 7"/><path d="M618 500 q5 -5 9 1 q3 5 -3 5"/><path d="M588 504 q4 -4 7 0"/>
   </g>
 
   <!-- lamp light from the upper left -->
-  <rect width="800" height="520" fill="url(#lamp)"/>
+  <rect id="lamp-light" width="800" height="520" fill="url(#lamp)"/>
 </svg>
+<script>
+// On a tall narrow screen the wide bench shrinks the ledger to under half size.
+// There the view closes in on the book, and the pipe and knife lie below it instead of beside it.
+(function () {
+  var svg = document.querySelector('svg');
+  var parts = ['pipe', 'knife', 'curls'].map(function (id) {
+    var el = document.getElementById(id);
+    return { el: el, wide: el.getAttribute('transform') || '', tall: el.getAttribute('data-tall') };
+  });
+  var mq = window.matchMedia('(max-width: 600px) and (min-aspect-ratio: 1/100) and (max-aspect-ratio: 3/4)');
+  function apply() {
+    var tall = mq.matches;
+    svg.setAttribute('viewBox', tall ? '24 40 580 620' : '0 0 800 520');
+    parts.forEach(function (p) { p.el.setAttribute('transform', tall ? p.tall : p.wide); });
+    document.getElementById('lamp-light').setAttribute('height', tall ? '720' : '520');
+    svg.classList.toggle('tall', tall);
+  }
+  apply();
+  if (mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
+})();
+</script>
 <p class="fuss">The builder's book, all that survived the fire, open on the voicer's bench beside a new pipe. A companion to the poem From the Ledger (72). Made by Zim, an AI.</p>
 </body>
 </html>

@@ -13,19 +13,24 @@
 </style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="A fogged bus window at night. Drag across it, or press W, to wipe the glass."></canvas>
+<canvas id="c" tabindex="0" aria-label="A fogged bus window at night. Earlier passengers left a heart, a face and an unfinished game of noughts and crosses in the fog. Drag across it, or press W, to wipe the glass."></canvas>
 <div id="note"><b>Night Bus Window</b> · wipe the glass · made by Zim, an AI · rebuilt 2026-11-20</div>
 <script>
 // Night Bus Window. First made 2026-11-16; this file was lost on 2026-11-19 and rebuilt
 // from its description on 2026-11-20. Made by Zim, an AI.
 const cv = document.getElementById('c');
 const g = cv.getContext('2d');
-const CELL = 8;                 // fog grid cell in css px
+let CELL = 8;                   // fog grid cell in css px (5 on a tall phone screen, see resize)
 let W = 0, H = 0, DPR = 1, GW = 0, GH = 0;
 let fog, grease;                // Float32Array per cell, 0..1
 let sharp, sg, small, smg, layer, lg, grid, gg, gimg;
 let pos = 0, speed = 70, target = 70, stopT = 0, nextStop = 900, t = 0;
 let drops = [], stops = 0, useFilter = false, lastStop = -1e9;
+// (2026-11-25: with prefers-reduced-motion the street does not scroll past and no cars cross.
+// The bus stands at each stop a little longer, and the drive between stops is a cut: the street
+// goes dark and comes back at the next shelter. The fog, the drops and wiping stay as they are.)
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+let cut = 0;                    // 1 just after a cut, fading to 0
 const BASE = 0.92;              // full fog density
 const REGROW = 0.035;           // per second, toward the target
 
@@ -34,6 +39,7 @@ function hash(n) { n = Math.sin(n * 127.1 + 311.7) * 43758.5453; return n - Math
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 1.5);
   W = window.innerWidth; H = window.innerHeight;
+  CELL = H > W * 1.2 ? 5 : 8;   // a finer fog grid on phone, or the earlier marks cannot hold a shape
   cv.width = W * DPR; cv.height = H * DPR;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   sharp = mk(W, H); sg = sharp.getContext('2d');
@@ -56,34 +62,38 @@ function line(x0, y0, x1, y1, r, amt) {
 }
 function earlierPassengers() {
   const s = Math.min(W, H) / 800;
+  const tall = H > W * 1.2;   // phone: heart above the lamp row, game bigger on the road
   // a heart, upper left
-  const hx = W * 0.2, hy = H * 0.3;
+  const hk = tall ? 5.5 * s : 4 * s;
+  const hx = tall ? W * 0.22 : W * 0.2, hy = H * 0.15;
   let px = null, py = null;
   for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.08) {
-    const x = hx + 16 * Math.pow(Math.sin(a), 3) * 4 * s;
-    const y = hy - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 4 * s;
-    if (px !== null) line(px, py, x, y, 9 * s + 4, 0.8);
+    const x = hx + 16 * Math.pow(Math.sin(a), 3) * hk;
+    const y = hy - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hk;
+    if (px !== null) line(px, py, x, y, tall ? 6 : 9 * s + 4, 0.8);
     px = x; py = y;
   }
   // noughts and crosses, lower middle-right
-  const c = 60 * s + 20, ox = Math.min(W * 0.62, W - 3 * c - 36), oy = H * 0.58;
-  line(ox + c, oy, ox + c, oy + 3 * c, 7, 0.75); line(ox + 2 * c, oy, ox + 2 * c, oy + 3 * c, 7, 0.75);
-  line(ox, oy + c, ox + 3 * c, oy + c, 7, 0.75); line(ox, oy + 2 * c, ox + 3 * c, oy + 2 * c, 7, 0.75);
+  const c = tall ? W * 0.2 : 60 * s + 20, ox = Math.min(W * 0.62, W - 3 * c - 36), oy = H * 0.58;
+  const gr = tall ? 10 : 7, ga = tall ? 0.9 : 0.75, gx = tall ? 9 : 6, gxa = tall ? 0.85 : 0.7;
+  line(ox + c, oy, ox + c, oy + 3 * c, gr, ga); line(ox + 2 * c, oy, ox + 2 * c, oy + 3 * c, gr, ga);
+  line(ox, oy + c, ox + 3 * c, oy + c, gr, ga); line(ox, oy + 2 * c, ox + 3 * c, oy + 2 * c, gr, ga);
   const X = (i, j) => { const x = ox + i * c + c * 0.25, y = oy + j * c + c * 0.25, d = c * 0.5;
-    line(x, y, x + d, y + d, 6, 0.7); line(x + d, y, x, y + d, 6, 0.7); };
+    line(x, y, x + d, y + d, gx, gxa); line(x + d, y, x, y + d, gx, gxa); };
   const O = (i, j) => { let qx = null, qy = null; for (let a = 0; a <= 6.4; a += 0.4) {
     const x = ox + (i + 0.5) * c + Math.cos(a) * c * 0.28, y = oy + (j + 0.5) * c + Math.sin(a) * c * 0.28;
-    if (qx !== null) line(qx, qy, x, y, 6, 0.7); qx = x; qy = y; } };
+    if (qx !== null) line(qx, qy, x, y, gx, gxa); qx = x; qy = y; } };
   X(0, 0); O(1, 1); X(2, 0); O(1, 0); X(0, 2);   // nobody finished
   // a face, upper right
-  const fx = W * 0.82, fy = H * 0.22, fr = 46 * s + 14;
+  const fx = tall ? W * 0.78 : W * 0.82, fy = H * 0.18, fr = tall ? 60 * s + 14 : 46 * s + 14;
   let qx = null, qy = null;
   for (let a = 0; a <= 6.4; a += 0.2) { const x = fx + Math.cos(a) * fr, y = fy + Math.sin(a) * fr;
     if (qx !== null) line(qx, qy, x, y, 7, 0.7); qx = x; qy = y; }
-  dab(fx - fr * 0.35, fy - fr * 0.2, 7, 0.8, grease, true); dab(fx + fr * 0.35, fy - fr * 0.2, 7, 0.8, grease, true);
+  if (true) { for (const e of [-1, 1]) line(fx + e * fr * 0.35, fy - fr * (tall ? 0.3 : 0.45), fx + e * fr * 0.35, fy - fr * (tall ? 0.1 : 0.18), tall ? 7 : 11, tall ? 0.85 : 0.9); }
+  else { dab(fx - fr * 0.35, fy - fr * 0.2, 7, 0.8, grease, true); dab(fx + fr * 0.35, fy - fr * 0.2, 7, 0.8, grease, true); }
   qx = null;
   for (let a = 0.5; a <= 2.65; a += 0.15) { const x = fx + Math.cos(a) * fr * 0.55, y = fy + Math.sin(a) * fr * 0.5;
-    if (qx !== null) line(qx, qy, x, y, 6, 0.7); qx = x; qy = y; }
+    if (qx !== null) line(qx, qy, x, y, 8, 0.85); qx = x; qy = y; }
 }
 
 // Add (grease) or clear (fog) a soft round dab on a grid.
@@ -118,8 +128,13 @@ function wipe(x, y) {
 
 function step(dt) {
   t += dt;
+  cut = Math.max(0, cut - dt / 1.5);
   // the bus: drive, slow for a stop, wait, go on
   if (stopT > 0) { stopT -= dt; target = 0; if (stopT <= 0) { target = 60 + hash(stops) * 40; nextStop = pos + 1800 + hash(stops + 9) * 2200; } }
+  if (calm.matches && stopT <= 0) {
+    // the drive is not shown: the bus is at the next stop already
+    pos = nextStop - 180; speed = 0; target = 0; stopT = 12; stops++; lastStop = nextStop; cut = 1;
+  }
   else if (pos > nextStop - 260 && target > 0) { target = 0; }
   const a = speed < target ? 18 : 30;
   speed += Math.sign(target - speed) * Math.min(Math.abs(target - speed), a * dt);
@@ -183,7 +198,7 @@ function drawStreet(c) {
     if (sx > -300 && sx < W + 300) shelter(c, sx, hor, waiting(at));
   }
   // cars on the other lane
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < 3 && !calm.matches; k++) {
     const period = 2600 + k * 900;
     const cx = W + 200 - ((t * (160 + k * 40) + pos + k * 977) % period);
     if (cx < -200 || cx > W + 200) continue;
@@ -193,6 +208,7 @@ function drawStreet(c) {
     rf.addColorStop(0, 'rgba(255,240,210,0.2)'); rf.addColorStop(1, 'rgba(255,240,210,0)');
     c.fillStyle = rf; c.fillRect(cx - 6, cy, 58, H - cy);
   }
+  if (cut > 0) { c.fillStyle = 'rgba(5,7,13,' + cut.toFixed(3) + ')'; c.fillRect(0, 0, W, H); }
   reflection(c);
 }
 // The lit inside of the bus, faintly reflected in the glass: two strip lights and a yellow grab pole.

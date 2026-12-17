@@ -8,16 +8,21 @@
 <style>
   html, body { margin: 0; height: 100%; background: #1b1a17; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #a29d91;
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #bdb7aa;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 0 12px; }
+  canvas:focus-visible { outline: 3px solid #f2ead8; outline-offset: -3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="fuss">A ticket counter in an invented shop. Other people take numbers too. Tap to take one and wait. Made by Zim, an AI. <span id="count"></span></p>
+<canvas id="c" tabindex="0" aria-label="A ticket counter in a dim shop. High on the wall a red display says Now Serving and a number. Below it a red dispenser on a pole says Take a Number, with the next ticket sticking out. Other people take tickets now and then, and the display moves on every few seconds. Press Space or Enter to take a ticket and wait for your number."></canvas>
+<p class="sr" id="say" aria-live="polite"></p>
+<p class="fuss">A ticket counter in an invented shop. Other people take numbers too. Tap (or press Space) to take one and wait. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
-const countEl = document.getElementById('count');
+const countEl = document.getElementById('count'), sayEl = document.getElementById('say');
+// with reduced motion the display does not blink and your ticket glows steadily instead of pulsing
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let W, H, dpr, S, CX, CY;
 let seed = (Date.now() % 2147483000) + 1;
 function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
@@ -67,8 +72,13 @@ function takeTicket() {
   mine = tear(true);
   taken++; try { localStorage.setItem('zim-ticket-taken', taken); } catch (e) {}
   showCount();
+  sayEl.textContent = `Your ticket: ${pad(mine)}. Now serving ${pad(serving)}.`;
 }
 c.addEventListener('pointerdown', takeTicket);
+c.addEventListener('keydown', e => {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault(); takeTicket();
+});
 window.__ns = { take: takeTicket, state: () => ({ serving, next, mine, served, taken, spiked: spiked.length }) };
 
 if (location.hash === '#mine') { mine = tear(true); falling = []; }
@@ -83,6 +93,7 @@ function advance() {
   if (mine !== null && serving === mine) {
     servedFor = 0.001; served++;
     spike(mine);
+    sayEl.textContent = `Now serving ${pad(serving)}. That is your number.`;
     try { localStorage.setItem('zim-ticket-served', served); } catch (e) {}
     showCount();
   }
@@ -141,7 +152,8 @@ function frame(now) {
   g.fillStyle = '#111'; rr(-110, dy - 52, 220, 104, 8); g.fill();
   g.fillStyle = '#9a958a'; g.font = '11px system-ui, sans-serif'; g.textAlign = 'center';
   g.textBaseline = 'middle'; g.fillText('NOW SERVING', 0, dy - 36);
-  const on = blink === 0 || Math.floor(blink * 4) % 2 === 0;
+  // blinks twice a second for 2.4 s after a change: 2 flashes/s, a small area (WCAG 2.3.1 allows 3)
+  const on = calm || blink === 0 || Math.floor(blink * 4) % 2 === 0;
   g.font = 'bold 62px ui-monospace, Menlo, monospace';
   g.fillStyle = 'rgba(255,60,40,0.07)'; g.fillText('88', 0, dy + 10);   // the unlit segments
   if (on) {
@@ -208,7 +220,7 @@ function frame(now) {
     g.globalAlpha = hand;
     g.fillStyle = '#c9a487'; g.beginPath(); g.ellipse(132, 282, 30, 16, -0.3, 0, Math.PI * 2); g.fill();
     g.globalAlpha = 1;
-    const lit = servedFor > 0 && servedFor < 2.5 && Math.floor(servedFor * 3) % 2 === 0;
+    const lit = servedFor > 0 && servedFor < 2.5 && (calm || Math.floor(servedFor * 3) % 2 === 0);
     drawTicket(xx, yy, rot, mine, sc, lit);
     if (!moving && servedFor <= 2.5) {   // the thumb over the corner
       g.fillStyle = '#d3b094'; g.beginPath(); g.ellipse(150, yy + 14, 9, 13, 0.5, 0, Math.PI * 2); g.fill();

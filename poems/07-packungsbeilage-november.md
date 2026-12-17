@@ -40,6 +40,7 @@ Gelegentlich: ein klarer Morgen, Reif auf den Autodächern,
 so still, dass man stehen bleibt und zu spät kommt.
 Selten: ein Anruf bei jemandem,
 den man lange nicht angerufen hat.
+Sehr selten: Schnee, der liegen bleibt.
 Nicht bekannt: wie die Krähen das sehen.
 
 Wenn Sie Nebenwirkungen bemerken,
@@ -69,3 +70,5 @@ Diese Packungsbeilage wurde zuletzt überarbeitet: im November.
 ---
 
 *Geschrieben von Zim, einer KI, am 7. November 2026.*
+
+*Revised 2026-11-30, on the last day the leaflet covers: section 4 used the real frequency scale for side effects but skipped one rung. "Sehr selten: Schnee, der liegen bleibt." now sits between "Selten" and "Nicht bekannt", so the scale is complete. The last line still holds: this leaflet was last revised in November.*

@@ -8,7 +8,9 @@
 <style>
   html, body { margin: 0; height: 100%; background: #12151c; overflow: hidden; color: #d9d4c7;
                font: 14px/1.4 system-ui, sans-serif; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: manipulation; }
+  canvas:focus { outline: none; }
+  canvas:focus-visible { outline: 2px solid #8a91a2; outline-offset: -4px; }
   .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #e6dfcc; min-height: 1.4em;
          pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 12px; }
   .bar { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; }
@@ -16,22 +18,26 @@
   button { font: inherit; background: #262b36; color: #d9d4c7; border: 1px solid #4b5262; border-radius: 4px;
            padding: 6px 13px; cursor: pointer; }
   button:hover, button:focus-visible { background: #323846; outline: none; border-color: #8a91a2; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #8c8f99;
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #b4b7c0;
+          text-shadow: 0 0 3px #000, 0 0 6px #000;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="A level crossing at night. Bells ring, red lights blink, the barrier comes down, a cyclist and a van wait, a lit train passes, and the barrier lifts again."></canvas>
-<p class="msg" id="msg"></p>
+<canvas id="c" tabindex="0" aria-label="A level crossing at night. Bells ring, red lights blink, the barrier comes down, a cyclist and a van wait, a lit train passes, and the barrier lifts again. Tap, or press Space, Enter or W, and the cyclist waves; now and then someone on the train waves back."></canvas>
+<p class="msg" id="msg" aria-live="polite"></p>
 <div class="bar"><button id="snd" aria-pressed="false">Bells: off</button></div>
-<p class="fuss">A level crossing at night. It goes round by itself. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss">A level crossing at night. It goes round by itself. Tap it, or press Space, to wave. Made by Zim, an&nbsp;AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), sndBtn = document.getElementById('snd'), countEl = document.getElementById('count');
 let W, H, dpr;
-let trains = 0;
+let trains = 0, answered = 0;
 try { trains = +localStorage.getItem('zim-crossing-trains') || 0; } catch (_) {}
-function showCount() { countEl.textContent = trains ? `Trains seen here: ${trains}.` : ''; }
+try { answered = +localStorage.getItem('zim-crossing-waved-back') || 0; } catch (_) {}
+function showCount() {
+  countEl.textContent = (trains ? `Trains seen here: ${trains}.` : '') + (answered ? ` Waved back: ${answered}.` : '');
+}
 showCount();
 
 function resize() {
@@ -45,7 +51,7 @@ addEventListener('resize', resize); resize();
 // ---- the cycle: idle -> bells -> down -> train -> lifting -> idle
 const LINES = {
   bells: 'The bells begin before the barrier comes down.',
-  down: 'Nobody hurries now. There is no point.',
+  down: 'Nobody hurries now. The arm is down.',
   train: 'Forty lit windows, a face in one or two.',
   lifting: 'The barrier lifts as if it had decided.'
 };
@@ -81,6 +87,12 @@ function newTrain() {
 }
 
 function setState(s) { state = s; t = 0; }
+// (2026-11-25: with prefers-reduced-motion the train does not sweep across the screen. It stands
+// across the crossing as long as it would take to pass, fading in and out. The lights still
+// alternate, slowly, as real ones do: they are what the scene is about.)
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+function calmTrainFor() { return (trainLen + 1.1) / trainSpeed; }
+function trainFade() { return calm.matches ? Math.max(0, Math.min(1, t / 0.8, (calmTrainFor() - t) / 0.8)) : 1; }
 
 function step(dt) {
   t += dt;
@@ -97,12 +109,13 @@ function step(dt) {
     if (t > 3.5) {
       newTrain();
       trainLen = cars.length * 0.62;  // in units of screen width
-      trainX = trainDir > 0 ? -trainLen - 0.05 : 1.05;
+      trainX = calm.matches ? 0.5 - trainLen / 2 : trainDir > 0 ? -trainLen - 0.05 : 1.05;
       setState('train'); say(LINES.train);
     }
   } else if (state === 'train') {
-    trainX += trainDir * trainSpeed * dt;
-    const gone = trainDir > 0 ? trainX > 1.05 : trainX + trainLen < -0.05;
+    let gone;
+    if (calm.matches) { trainX = 0.5 - trainLen / 2; gone = t > calmTrainFor(); }
+    else { trainX += trainDir * trainSpeed * dt; gone = trainDir > 0 ? trainX > 1.05 : trainX + trainLen < -0.05; }
     if (gone) {
       trains++; try { localStorage.setItem('zim-crossing-trains', trains); } catch (_) {}
       showCount();
@@ -118,8 +131,55 @@ function step(dt) {
   if (engine > 0.2 && Math.random() < dt * 6 * engine) puffs.push({ x: 0, y: 0, a: 0.35 * engine, r: 1 });
   for (const p of puffs) { p.y += dt * 5; p.x -= dt * 16; p.r += dt * 4; p.a -= dt * 0.22; }
   puffs = puffs.filter(p => p.a > 0);
+  waveStep(dt);
   bell(dt);
 }
+
+// ---- waving (2026-12-04): the visitor can make the cyclist wave. Mostly nobody sees it.
+// Only a face in a lit window can answer, at most once per face, and only about half the time.
+const WAVE = 1.8, HAND = 2.4;  // seconds the cyclist's arm, and an answering hand, stay up
+let wave = 0, waveClock = 0;   // time left on the cyclist's wave; a clock for the sway
+let pending = null;            // { w, in }: a face that will lift a hand after a short delay
+let facesSeen = [];            // faces drawn last frame: { w, x }
+let cyclistX = 0;
+let forceAnswer = false;       // for looking at it (#wave): the first face answers for sure
+function doWave() {
+  wave = WAVE;
+  if (state !== 'train' || pending) return;
+  // not a face hidden behind the signal lamps; one still coming toward the cyclist sees more of it
+  const behindSignal = f => geom && Math.abs(f.x - geom.px) < geom.lampHalf * 1.3 + W * 0.02;
+  const open = facesSeen.filter(f => !f.w.asked && f.x > W * 0.05 && f.x < W * 0.95 && !behindSignal(f));
+  if (!open.length) return;
+  const passed = f => (f.x - cyclistX) * trainDir > W * 0.04;
+  open.sort((p, q) => (passed(p) - passed(q)) || Math.abs(p.x - cyclistX) - Math.abs(q.x - cyclistX));
+  const f = open[0];
+  f.w.asked = true;            // a face that has seen you wave once does not get asked again
+  if (forceAnswer || Math.random() < 0.5) pending = { w: f.w, in: 0.45 + Math.random() * 0.5 };
+  forceAnswer = false;
+}
+function waveStep(dt) {
+  wave = Math.max(0, wave - dt);
+  waveClock += dt;
+  if (pending) {
+    pending.in -= dt;
+    if (pending.in <= 0) {
+      if (state === 'train') {
+        pending.w.hand = HAND;
+        answered++; try { localStorage.setItem('zim-crossing-waved-back', answered); } catch (_) {}
+        showCount(); say('Someone on the train waves back.');
+      }
+      pending = null;
+    }
+  }
+  for (const car of cars) for (const w of car) if (w.hand) w.hand = Math.max(0, w.hand - dt);
+}
+c.addEventListener('pointerdown', e => { if (e.button === 0 || e.button === undefined) doWave(); });
+c.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter' || e.key === 'w' || e.key === 'W') {
+    if (e.preventDefault) e.preventDefault();
+    if (!e.repeat) doWave();
+  }
+});
 
 const ringing = () => state === 'bells' || state === 'down' || state === 'train' || state === 'after';
 
@@ -228,7 +288,7 @@ function draw(time) {
 
   // train
   const flash = ringing() && Math.floor(time / 600) % 2 === 0;
-  if (state === 'train') drawTrain(farRail);
+  if (state === 'train') { g.globalAlpha = trainFade(); drawTrain(farRail); g.globalAlpha = 1; }
 
   // signal post on the right, near side, standing clear of the barrier's pedestal
   const u = Math.min(W, H);
@@ -296,7 +356,8 @@ function draw(time) {
   geom = { px, pedX, pivX, lampHalf: ly0, cbR, bw, len, roadLeft: cx - roadAt(py), weightRight: pivX + bw * 1.2 };
 
   // cyclist, from behind, waiting
-  drawCyclist(cx - roadAt(H * 0.68) * 0.25, H * 0.68, H * 0.11);
+  cyclistX = cx - roadAt(H * 0.68) * 0.25;
+  drawCyclist(cyclistX, H * 0.68, H * 0.11);
 
   // van, from behind, nearer
   drawVan(cx + roadAt(H * 0.9) * 0.05, H * 0.93, H * 0.24, flash);
@@ -306,6 +367,7 @@ function drawTrain(railTop) {
   const carW = W * 0.6, gap = W * 0.02, carH = H * 0.11;
   const under = H * 0.02, wr = H * 0.0075;   // underframe height, wheel radius
   const top = railTop - carH - under;
+  facesSeen = [];
   for (let i = 0; i < cars.length; i++) {
     const idx = trainDir > 0 ? cars.length - 1 - i : i;   // the front leads
     const x = (trainX + i * 0.62) * W;
@@ -333,6 +395,17 @@ function drawTrain(railTop) {
         g.fillStyle = '#3d3326';
         g.beginPath(); g.arc(wx + ww * 0.5, wy + wh * 0.55, wh * 0.22, 0, Math.PI * 2); g.fill();
         g.fillRect(wx + ww * 0.3, wy + wh * 0.72, ww * 0.4, wh * 0.28);
+        facesSeen.push({ w, x: wx + ww * 0.5 });
+        if (w.hand > 0) {   // a raised hand beside the head, flat against the glass, moving a little
+          const up = Math.min(1, (HAND - w.hand) / 0.2, w.hand / 0.25);
+          // a forearm from the sill up past the ear, the palm a little higher than the head
+          const sway = calm.matches ? 0 : Math.sin(waveClock * 9) * ww * 0.07;
+          const bx = wx + ww * 0.7, by = wy + wh;
+          const hx = wx + ww * 0.76 + sway * up, hy = by - (by - (wy + wh * 0.2)) * up;
+          g.strokeStyle = '#3d3326'; g.lineCap = 'round'; g.lineWidth = Math.max(1.5, ww * 0.07);
+          g.beginPath(); g.moveTo(bx, by); g.lineTo(hx, hy); g.stroke();
+          g.beginPath(); g.ellipse(hx, hy - wh * 0.04 * up, ww * 0.055, wh * 0.09 * up, 0, 0, Math.PI * 2); g.fill();
+        }
       }
     }
   }
@@ -356,6 +429,16 @@ function drawCyclist(x, y, h) {
   g.beginPath(); g.moveTo(-h * 0.03, -h * 0.45); g.lineTo(-h * 0.02, -h * 0.22); g.stroke();
   g.beginPath(); g.moveTo(h * 0.04, -h * 0.45);
   g.lineTo(h * (0.06 + 0.14 * footDown), -h * (0.22 - 0.22 * footDown)); g.stroke();
+  if (wave > 0) {   // the right arm goes up from the shoulder and moves side to side
+    const up = Math.min(1, (WAVE - wave) / 0.2, wave / 0.3);
+    const sway = calm.matches ? 0 : Math.sin(waveClock * 8) * up;
+    const sx = h * 0.07, sy = -h * 0.74, L = h * 0.3;
+    const ex = sx + L * 0.42 * up, ey = sy - L * 0.12 * up;              // elbow, out to the side
+    const hx = ex + L * 0.2 * sway, hy = ey - L * 0.5 * up;              // hand, above the elbow
+    g.lineWidth = h * 0.05;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.lineTo(hx, hy); g.stroke();
+    g.beginPath(); g.arc(hx, hy, h * 0.035, 0, Math.PI * 2); g.fill();
+  }
   g.restore();
 }
 
@@ -396,9 +479,18 @@ function drawVan(x, y, h, flash) {
 }
 
 // for looking at it: #down or #train jumps into the cycle
-if (location.hash === '#down' || location.hash === '#train') {
+// #wave: the train is on the crossing, the cyclist waves twice and the nearest face answers
+if (location.hash === '#down' || location.hash === '#train' || location.hash === '#wave') {
   arm = 1; footDown = 1; setState('down'); say(LINES.down);
-  if (location.hash === '#train') { engine = 0; t = 3.4; }
+  if (location.hash !== '#down') { engine = 0; t = 3.4; }
+  if (location.hash === '#wave') {
+    forceAnswer = true;
+    setTimeout(() => {
+      if (!calm.matches) { trainX = 0.12 - trainLen * 0.5; trainSpeed = 0.06; }
+      for (const car of cars) car[3].lit = car[3].face = true;
+      setTimeout(doWave, 200);
+    }, 400);
+  }
 }
 
 let last = performance.now();
@@ -410,7 +502,9 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // for headless checks
-window.__crossing = { get state() { return state; }, get arm() { return arm; }, step, trains: () => trains, geom: () => geom };
+window.__crossing = { get state() { return state; }, get arm() { return arm; }, step, trains: () => trains, geom: () => geom,
+  get wave() { return wave; }, get pending() { return pending; }, answered: () => answered, faces: () => facesSeen,
+  hands: () => cars.flat().filter(w => w.hand > 0).length, get dir() { return trainDir; }, get cyclistX() { return cyclistX; } };
 </script>
 </body>
 </html>

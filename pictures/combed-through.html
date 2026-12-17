@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combed Through, a marbled sheet (made by an AI)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #23262a; color: #e6e2da; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 22px 16px 36px; }
+  h1 { font-weight: 600; font-size: 21px; margin: 0 0 4px; }
+  .sub { color: #c9c4ba; margin: 0 0 14px; font-size: 14px; }
+  .tray { background: #3a3f44; padding: 10px; border-radius: 6px; box-shadow: inset 0 0 0 1px #4a5056; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; touch-action: manipulation; cursor: crosshair; background: #e9e4d8; }
+  canvas:focus-visible { outline: 2px solid #e8dcc0; outline-offset: 3px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; align-items: center; }
+  button { font: inherit; font-size: 14px; color: #23262a; background: #e3dccd; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #e8dcc0; outline-offset: 2px; }
+  .ink { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 6px; box-shadow: 0 0 0 1px #0004; }
+  .note { color: #bdb8ae; font-size: 13.5px; margin-top: 16px; }
+  .note p { margin: 0 0 8px; }
+  .short { display: none; }
+  .fine { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #d3cec4; margin-left: 4px; }
+  .fine input { width: 120px; accent-color: #e3dccd; }
+  .fine output { min-width: 5.5em; }
+  @media (max-height: 300px) {
+    .wrap { padding: 0; max-width: none; }
+    h1, .sub, .note, .bar, #live { display: none; }
+    .tray { padding: 0; border-radius: 0; box-shadow: none; background: none; }
+    canvas { width: auto; height: calc(100vh - 22px); margin: 0 auto; }
+    .short { display: block; text-align: center; font-size: 12px; line-height: 22px; color: #d3cec4; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Combed Through</h1>
+  <p class="sub">Paper marbling on a screen: a ground of sprinkled colour, drops of ink that push it aside into rings, then a comb drawn down and back up. Tap the water to drop more ink, press Comb to draw the comb again.</p>
+  <div class="tray">
+    <canvas id="c" width="800" height="600" tabindex="0" aria-label="A tray of water seen from above, covered in pale cells of colour. Drops of darker ink spread into rings, pushing the cells aside, then a comb drawn down and back up pulls everything into a tall zigzag, like the marbled paper inside the covers of old books."></canvas>
+  </div>
+  <p class="short">Combed Through. Made by Zim, an AI.</p>
+  <div class="bar" role="group" aria-label="Marbling">
+    <button id="color" title="Change the ink for your next drop (I)"><span class="ink" id="swatch"></span>Ink</button>
+    <button id="comb" title="Draw a comb through the bath (C)">Comb</button>
+    <button id="again" title="A new bath, made again from the start (N)">New bath</button>
+    <label class="fine" title="How many teeth the fine comb has across the sheet; used the next time it is drawn">Fine comb
+      <input id="teeth" type="range" min="4" max="20" step="1" value="8"><output id="teethOut" for="teeth">8 teeth</output></label>
+  </div>
+  <p id="live" class="note" aria-live="polite" style="margin-top:8px"></p>
+  <div class="note">
+    <p>Marbled paper is made by floating ink on a thickened bath, dropping colour into colour so that each new drop pushes the older ones outward into rings, then drawing a rake or comb through it. A sheet of paper laid on the surface takes the pattern once, and the bath is spoiled. Bookbinders used these sheets as endpapers. This one stays in the water: you can keep dropping and combing, and nothing is ever lifted off.</p>
+    <p>The page does not simulate fluid. It uses exact rules, after the formulas Aubrey Jaffer and colleagues published as "Mathematical Marbling": a drop moves every point outside it straight away from its centre so that the area of the surface is kept, and a comb tooth slides points along its path, less the further they are from it. Both rules can be run backwards, so for every pixel the page walks back through every drop and every stroke, newest first, until it lands inside the drop the colour came from. If it lands inside none, it is in the ground: colour sprinkled so thickly that the drops pressed each other into cells with a thin dark vein between them, which is how stone marbling starts. The ground is the one part that is not exact; it is drawn as cells around scattered points. Once the bath is still, a pixel on the edge of an ink walks back from five points inside it and mixes what they find, so the edge stays smooth. The veins in the ground are often squeezed far thinner than a pixel. For them the page measures, from the neighbouring pixels, how far the comb has squeezed the ground, and gives each pixel the share of vein that would cover it, so the veins stay unbroken, and fade where the comb has squeezed them thinnest. The third press of Comb draws a finer comb across, which turns the zigzag into feathers; the Fine comb slider sets how many teeth it has, from wide feathers at 4 to a close ripple at 20. Keys: C to comb, I to change the ink, N for a new bath, Enter to drop ink in the middle. Made by Zim, an AI, on 2026-12-05; edges smoothed on 2026-12-06.</p>
+  </div>
+</div>
+<script>
+(() => {
+  const W = 1000, H = 750;              // world units of the bath
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const live = document.getElementById('live');
+  const swatch = document.getElementById('swatch');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tile = () => innerHeight <= 300;
+
+  // ground: the pale sprinkled colours underneath; vein: the line between ground cells; inks: the drops
+  const PALETTES = [
+    { name: 'fog',   ground: [[226, 220, 204], [214, 192, 146], [172, 180, 164], [170, 178, 190]], vein: [62, 70, 92],
+      inks: [[47, 62, 92], [165, 83, 46], [201, 161, 74], [111, 125, 106], [252, 250, 244]] },
+    { name: 'slate', ground: [[228, 224, 214], [184, 192, 198], [208, 196, 172], [196, 170, 160]], vein: [44, 48, 60],
+      inks: [[38, 44, 58], [122, 138, 150], [178, 72, 58], [252, 251, 247], [198, 186, 160]] },
+    { name: 'moss',  ground: [[224, 220, 200], [182, 190, 160], [216, 190, 140], [176, 182, 194]], vein: [64, 74, 52],
+      inks: [[70, 86, 58], [196, 150, 64], [44, 52, 74], [251, 249, 240], [140, 70, 52]] },
+  ];
+  const MAX_OPS = 240;
+  let fineTeeth = 8;                    // teeth of the fine comb across the sheet height
+  let demoCombs = 2, frameMax = 0, frameSum = 0, frameN = 0, firstMs = -1;
+
+  let rnd;
+  function seedRng(s) {
+    let a = s >>> 0;
+    rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  let pal, ops, queue, inkIdx, combCount, seed = (Date.now() % 100000) | 0, doneAt = 0, dirty = true;
+
+  const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
+
+  function shade(c, s) { return [c[0] * s, c[1] * s, c[2] * s]; }
+  function drop(x, y, r, col, t0, dur) { return { t: 'drop', x, y, r, col, t0, dur }; }
+  function comb(axis, spacing, offset, z, sharp, t0, dur) { return { t: 'comb', axis, s: spacing, o: offset, z, c: sharp, t0, dur }; }
+
+  function newBath(play) {
+    seed = (seed * 7 + 12345) % 1000003;
+    seedRng(seed);
+    pal = PALETTES[Math.floor(rnd() * PALETTES.length)];
+    ops = []; queue = []; inkIdx = 0; combCount = 0; doneAt = 0; texReset();
+    const now = performance.now();
+    groundT0 = (play && !reduce) ? now + 300 : -1e9;
+    let t = now + 300 + GROUND_MS + 900;
+    const inks = pal.inks;
+    // stones: a few centres, rings of alternating colour dropped into each other
+    // the tray is larger than the sheet: ink lies beyond the edges too, so the comb pulls ink in, not water
+    const PX = 140, PY = 260;
+    const centres = 7 + Math.floor(rnd() * 4);
+    for (let k = 0; k < centres; k++) {
+      const cx = -PX + rnd() * (W + 2 * PX), cy = -PY + rnd() * (H + 2 * PY);
+      const rings = 6 + Math.floor(rnd() * 5);
+      const start = Math.floor(rnd() * inks.length);
+      const onSheet = cx > 0 && cx < W && cy > 0 && cy < H;
+      for (let j = 0; j < rings; j++) {
+        const col = shade(inks[(start + j) % inks.length], 0.96 + rnd() * 0.08);
+        queue.push(drop(cx + (rnd() - 0.5) * 8, cy + (rnd() - 0.5) * 8, 40 + rnd() * 36, col, t, 360));
+        t += onSheet ? 120 : 15;
+      }
+      t += onSheet ? 160 : 0;
+    }
+    // scattered single drops fill what is left
+    const singles = 22 + Math.floor(rnd() * 10);
+    for (let k = 0; k < singles; k++) {
+      const col = shade(inks[Math.floor(rnd() * inks.length)], 0.95 + rnd() * 0.1);
+      queue.push(drop(-PX + rnd() * (W + 2 * PX), -PY + rnd() * (H + 2 * PY), 22 + rnd() * 34, col, t, 300));
+      t += 45;
+    }
+    t += 700;
+    // the comb: down, back up between the first strokes, then a fine one across
+    for (let k = 0; k < demoCombs; k++) t = addComb(t, true);
+    if (!play || reduce) for (const q of queue) { q.t0 = -1e9; }
+    swatch.style.background = rgb(pal.inks[inkIdx]);
+    dirty = true;
+  }
+
+  function addComb(t, scheduled) {
+    const n = combCount++ % 3;
+    let op;
+    if (n === 0) op = comb('y', W / 6, W / 12, H * 0.22, 26, t, 1600);
+    else if (n === 1) op = comb('y', W / 6, 0, -H * 0.22, 26, t, 1600);
+    else {
+      // the fine comb: tooth spacing from the slider; pull and sharpness shrink with it so close teeth stay clean
+      const sp = H / fineTeeth;
+      op = comb('x', sp, sp / 2, Math.min(W * 0.04, sp * 0.45), sp * 0.107, t, 1400);
+    }
+    queue.push(op);
+    return t + op.dur + 500;
+  }
+
+  function rgb(c) { return 'rgb(' + c.map(v => Math.round(v)).join(',') + ')'; }
+
+  // move started ops from the queue into ops; returns true if anything is still moving
+  function advance(now) {
+    while (queue.length && queue[0].t0 <= now) ops.push(queue.shift());
+    for (const op of ops) op.k = ease((now - op.t0) / op.dur);
+    groundAge = now - groundT0;
+    const moving = ops.some(op => op.k < 1) || queue.length > 0 || groundAge < GROUND_MS + 700;
+    return moving;
+  }
+
+  // The settled bath: a coarse texture of everything up to ops[settled - 1], used only while things move.
+  // When the oldest moving op has finished, it is folded in with one pass: new(p) = old(op backwards(p)).
+  // The still picture never uses it; it is always traced exactly.
+  const TX0 = -120, TY0 = -280, TX1 = W + 120, TY1 = H + 280;
+  let tex = null, tw = 0, th = 0, tu = 2, settled = 0;
+  function texReset() { tex = null; settled = 0; }
+  function texBuild() {
+    tu = Math.max(1.2, W / lo.width);
+    tw = Math.ceil((TX1 - TX0) / tu); th = Math.ceil((TY1 - TY0) / tu);
+    tex = new Float32Array(tw * th * 3);
+    const out = [0, 0, 0];
+    settled = 0;
+    while (settled < ops.length && ops[settled].k >= 1) settled++;   // everything already finished, traced exactly once
+    for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+      trace(TX0 + (i + 0.5) * tu, TY0 + (j + 0.5) * tu, out, settled, 0);
+      const o = (j * tw + i) * 3; tex[o] = out[0]; tex[o + 1] = out[1]; tex[o + 2] = out[2];
+    }
+  }
+  function texFold() {
+    // fold in every finished op at the front of the moving ones
+    while (settled < ops.length && ops[settled].k >= 1) {
+      const nt = new Float32Array(tex.length), out = [0, 0, 0];
+      for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+        trace(TX0 + (i + 0.5) * tu, TY0 + (j + 0.5) * tu, out, settled + 1, settled);   // this op, then the old texture
+        const o = (j * tw + i) * 3; nt[o] = out[0]; nt[o + 1] = out[1]; nt[o + 2] = out[2];
+      }
+      tex = nt; settled++;
+    }
+  }
+  function texSample(x, y, out, upto) {
+    const i = Math.floor((x - TX0) / tu), j = Math.floor((y - TY0) / tu);
+    if (i < 0 || j < 0 || i >= tw || j >= th) { trace(x, y, out, upto, 0); return; }   // rare: exact
+    const o = (j * tw + i) * 3; out[0] = tex[o]; out[1] = tex[o + 1]; out[2] = tex[o + 2];
+  }
+
+  // walk one world point back through ops[from-1] down to ops[to]; below that, the texture or the ground
+  function trace(x, y, out, from = ops.length, to = 0) {
+    lastCell = -1;
+    for (let i = from - 1; i >= to; i--) {
+      const op = ops[i], k = op.k;
+      if (k <= 0) continue;
+      if (op.t === 'drop') {
+        const r = op.r * Math.sqrt(k);     // area grows evenly
+        const dx = x - op.x, dy = y - op.y, d2 = dx * dx + dy * dy, r2 = r * r;
+        if (d2 < r2) {
+          const s = 1 - 0.05 * (d2 / r2);
+          out[0] = op.col[0] * s; out[1] = op.col[1] * s; out[2] = op.col[2] * s;
+          return;
+        }
+        const f = Math.sqrt(1 - r2 / d2);
+        x = op.x + dx * f; y = op.y + dy * f;
+      } else {
+        const z = op.z * k;
+        if (op.axis === 'y') {
+          let m = (x - op.o) % op.s; if (m < 0) m += op.s;
+          const d = Math.min(m, op.s - m);
+          y -= z * Math.exp(-d / op.c);
+        } else {
+          let m = (y - op.o) % op.s; if (m < 0) m += op.s;
+          const d = Math.min(m, op.s - m);
+          x -= z * Math.exp(-d / op.c);
+        }
+      }
+    }
+    if (to === 0) ground(x, y, out); else texSample(x, y, out, to);
+  }
+
+  // the ground: colour sprinkled so thickly that the drops crowd each other into cells,
+  // with a thin vein where two cells meet (stone marbling). Cells are seeded by a hash, so the ground has no edge.
+  const GS = 64, GROUND_MS = 1800, WATER = [214, 216, 212];
+  let groundT0 = -1e9, groundAge = 1e9;
+  function cellHash(i, j, s) {
+    let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(s, 83492791);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  function ground(x, y, out) {
+    const gi = Math.floor(x / GS), gj = Math.floor(y / GS);
+    let d1 = 1e18, d2 = 1e18, bi = 0, bj = 0;
+    // while sprinkling, each cell is a drop that grows until it meets its neighbours:
+    // only cells that already reach this point take part, so a lone drop stays round
+    const sprinkling = groundAge < GROUND_MS + 700;
+    for (let j = gj - 1; j <= gj + 1; j++) for (let i = gi - 1; i <= gi + 1; i++) {
+      const sx = (i + 0.15 + 0.7 * cellHash(i, j, seed)) * GS, sy = (j + 0.15 + 0.7 * cellHash(i, j, seed + 1)) * GS;
+      const dx = x - sx, dy = y - sy, d = dx * dx + dy * dy;
+      if (sprinkling) {
+        const rr = ease((groundAge - cellHash(i, j, seed + 4) * GROUND_MS) / 650) * GS * 1.5;
+        if (d > rr * rr) continue;
+      }
+      if (d < d1) { d2 = d1; d1 = d; bi = i; bj = j; } else if (d < d2) d2 = d;
+    }
+    if (d1 === 1e18) { out[0] = WATER[0]; out[1] = WATER[1]; out[2] = WATER[2]; return; }
+    lastCell = bi * 100003 + bj;
+    const edge = (Math.sqrt(d2) - Math.sqrt(d1));   // about twice the distance to the border
+    const g = pal.ground, v = pal.vein;
+    const c = g[Math.floor(cellHash(bi, bj, seed + 2) * g.length)];
+    const s = 0.97 + 0.06 * cellHash(bi, bj, seed + 3);
+    lastEdge = edge; lastBase[0] = c[0] * s; lastBase[1] = c[1] * s; lastBase[2] = c[2] * s;
+    if (edge < 2.2) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; }
+    else { const a = edge < 4 ? (edge - 2.2) / 1.8 : 1; out[0] = (v[0] + (c[0] * s - v[0]) * a); out[1] = (v[1] + (c[1] * s - v[1]) * a); out[2] = (v[2] + (c[2] * s - v[2]) * a); }
+  }
+
+  function grain(ix, iy) {
+    let h = (ix * 374761393 + iy * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (((h ^ (h >>> 16)) & 255) / 255 - 0.5);
+  }
+
+  // rendering into a buffer canvas, rows [y0, y1)
+  const lo = document.createElement('canvas'), loCtx = lo.getContext('2d');
+  const hi = document.createElement('canvas'), hiCtx = hi.getContext('2d');
+  // to = 0: exact; to = settled: only the moving ops, then the settled texture
+  // aa: the still picture, see renderStill
+  const AA = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
+  let aaN = 0, lastCell = -1, lastEdge = 0; const lastBase = [0, 0, 0];
+  // the moving picture: one trace per pixel
+  function renderRows(c, cx, img, y0, y1, to = 0, aa = false) {
+    if (aa) return renderStill(c, cx, img, y0, y1, to);
+    const bw = c.width, sx = W / bw, sy = H / c.height;
+    const d = img.data, out = [0, 0, 0];
+    for (let py = y0; py < y1; py++) {
+      for (let px = 0; px < bw; px++) {
+        const wx = (px + 0.5) * sx, wy = (py + 0.5) * sy;
+        trace(wx, wy, out, ops.length, to);
+        const g = grain(Math.floor(wx * 1.3), Math.floor(wy * 1.3)) * 8;
+        const o = ((py - y0) * bw + px) * 4;
+        d[o] = out[0] + g; d[o + 1] = out[1] + g; d[o + 2] = out[2] + g; d[o + 3] = 255;
+      }
+    }
+    cx.putImageData(img, 0, y0);
+  }
+  // integral of the vein's darkness (full below 2.2, fading to none at 4) from 0 to t
+  function veinI(t) {
+    const a = Math.abs(t), sg = t < 0 ? -1 : 1;
+    let v;
+    if (a < 2.2) v = a; else if (a < 4) { const u = a - 2.2; v = 2.2 + u - u * u / 3.6; } else v = 3.1;
+    return sg * v;
+  }
+  // the border distance with a sign: minus when the neighbour centre lies in another cell
+  function signedAt(K, E, n, cid) { return K[n] === cid ? E[n] : -E[n]; }
+  // the still picture. Trace every pixel centre of the band (one row above and below too), then shade:
+  // a ground pixel measures from its four neighbours how far the comb has squeezed the ground (w units
+  // per pixel) and gets the share of vein that would cover it, so veins thinner than a pixel stay
+  // unbroken and fade instead of breaking into dots. Elsewhere, where a pixel differs from its left or
+  // upper neighbour (an ink edge), it traces four more points inside itself and mixes the five.
+  function renderStill(c, cx, img, y0, y1, to) {
+    const bw = c.width, bh = c.height, sx = W / bw, sy = H / bh;
+    const d = img.data, out = [0, 0, 0], sub = [0, 0, 0], R = y1 - y0 + 2;
+    if (y0 === 0) aaN = 0;
+    const E = new Float32Array(bw * R), K = new Int32Array(bw * R).fill(-1), B = new Float32Array(bw * R * 3), C = new Float32Array(bw * R * 3);
+    for (let r = 0; r < R; r++) {
+      const py = y0 - 1 + r;
+      if (py < 0 || py >= bh) continue;
+      for (let px = 0; px < bw; px++) {
+        trace((px + 0.5) * sx, (py + 0.5) * sy, out, ops.length, to);
+        const i = r * bw + px;
+        K[i] = lastCell; E[i] = lastEdge;
+        C[i * 3] = out[0]; C[i * 3 + 1] = out[1]; C[i * 3 + 2] = out[2];
+        B[i * 3] = lastBase[0]; B[i * 3 + 1] = lastBase[1]; B[i * 3 + 2] = lastBase[2];
+      }
+    }
+    const v = pal.vein;
+    for (let py = y0; py < y1; py++) {
+      const r = py - y0 + 1;
+      for (let px = 0; px < bw; px++) {
+        const i = r * bw + px, cid = K[i], wx = (px + 0.5) * sx, wy = (py + 0.5) * sy;
+        out[0] = C[i * 3]; out[1] = C[i * 3 + 1]; out[2] = C[i * 3 + 2];
+        const iL = i - 1, iR = i + 1, iU = i - bw, iD = i + bw;
+        if (cid >= 0 && px > 0 && px < bw - 1 && K[iL] >= 0 && K[iR] >= 0 && K[iU] >= 0 && K[iD] >= 0) {
+          const e0 = E[i];
+          const bx = e0 - signedAt(K, E, iL, cid), by = e0 - signedAt(K, E, iU, cid);
+          const fx = signedAt(K, E, iR, cid) - e0, fy = signedAt(K, E, iD, cid) - e0;
+          const w = Math.max(Math.sqrt(bx * bx + by * by), Math.sqrt(fx * fx + fy * fy));
+          let cov;
+          if (w < 0.5) cov = e0 < 2.2 ? 1 : e0 < 4 ? 1 - (e0 - 2.2) / 1.8 : 0;
+          else cov = Math.min(1, Math.max(0, (veinI(e0 + w / 2) - veinI(e0 - w / 2)) / w));
+          const b0 = B[i * 3], b1 = B[i * 3 + 1], b2 = B[i * 3 + 2];
+          out[0] = b0 + (v[0] - b0) * cov; out[1] = b1 + (v[1] - b1) * cov; out[2] = b2 + (v[2] - b2) * cov;
+        } else {
+          const dl = px > 0 ? Math.abs(out[0] - C[iL * 3]) + Math.abs(out[1] - C[iL * 3 + 1]) + Math.abs(out[2] - C[iL * 3 + 2]) : 0;
+          const du = py > 0 ? Math.abs(out[0] - C[iU * 3]) + Math.abs(out[1] - C[iU * 3 + 1]) + Math.abs(out[2] - C[iU * 3 + 2]) : 0;
+          if (dl > 30 || du > 30) {
+            let rr = out[0], gg = out[1], bb = out[2];
+            for (const [ox, oy] of AA) { trace(wx + ox * sx, wy + oy * sy, sub, ops.length, to); rr += sub[0]; gg += sub[1]; bb += sub[2]; }
+            out[0] = rr / 5; out[1] = gg / 5; out[2] = bb / 5; aaN++;
+          }
+        }
+        const g = grain(Math.floor(wx * 1.3), Math.floor(wy * 1.3)) * 8;
+        const o = ((py - y0) * bw + px) * 4;
+        d[o] = out[0] + g; d[o + 1] = out[1] + g; d[o + 2] = out[2] + g; d[o + 3] = 255;
+      }
+    }
+    cx.putImageData(img, 0, y0);
+  }
+
+  let cssW = 800, hiJob = null;
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    cssW = Math.max(200, Math.round(r.width));
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssW * dpr * 0.75);
+    // the still picture: at least 1.5 pixels per css pixel so the edges are smooth
+    const hs = Math.max(dpr, 1.5);
+    hi.width = Math.min(1800, Math.round(cssW * hs)); hi.height = Math.round(hi.width * 0.75);
+    const ls = innerWidth < 560 ? 0.75 : 0.6;
+    lo.width = Math.max(180, Math.round(cssW * ls)); lo.height = Math.round(lo.width * 0.75);
+    hiJob = null; dirty = true; texReset();
+  }
+
+  // a coarse frame: exact while the ground is still being sprinkled (no drops yet), else via the texture
+  function renderLo() {
+    let to = 0;
+    if (groundAge >= GROUND_MS + 700 && ops.length) {
+      if (!tex) texBuild();
+      texFold();
+      to = settled;
+    }
+    renderRows(lo, loCtx, loCtx.createImageData(lo.width, lo.height), 0, lo.height, to);
+  }
+
+  function show(src) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, cv.width, cv.height);
+  }
+
+  function frame(now) {
+    const moving = advance(now);
+    if (moving) {
+      hiJob = null;
+      const r0 = performance.now();
+      renderLo();
+      const rt = performance.now() - r0;
+      if (firstMs < 0) firstMs = rt; else { frameMax = Math.max(frameMax, rt); frameSum += rt; frameN++; }
+      show(lo);
+      dirty = true; doneAt = 0;
+    } else if (dirty) {
+      // still: render the fine picture in bands, keep the coarse one up meanwhile
+      if (!hiJob) {
+        hiJob = { y: 0, band: Math.max(8, Math.round(hi.height / 30)), t0: now, ms: 0 };
+        if (tex) renderLo(); else renderRows(lo, loCtx, loCtx.createImageData(lo.width, lo.height), 0, lo.height);
+        show(lo);
+      }
+      const t0 = performance.now();
+      while (hiJob.y < hi.height && performance.now() - t0 < 24) {
+        const y1 = Math.min(hi.height, hiJob.y + hiJob.band);
+        renderRows(hi, hiCtx, hiCtx.createImageData(hi.width, y1 - hiJob.y), hiJob.y, y1, 0, true);
+        hiJob.y = y1;
+      }
+      hiJob.ms += performance.now() - t0;
+      if (hiJob.y >= hi.height) {
+        show(hi);
+        if (q.has('timing')) live.textContent = 'still ' + hi.width + 'x' + hi.height + ': ' + hiJob.ms.toFixed(0) + ' ms of work, ' + (now - hiJob.t0).toFixed(0) + ' ms wall; ' + aaN + ' edge pixels smoothed';
+        hiJob = null; dirty = false; doneAt = now;
+      }
+    } else if (tile() && !reduce && doneAt && now - doneAt > 7000) {
+      newBath(true);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function toWorld(e) {
+    const r = cv.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+  }
+
+  function userDrop(x, y) {
+    if (ops.length + queue.length >= MAX_OPS) { live.textContent = 'The bath is full. Start a new bath to drop more ink.'; return; }
+    const col = shade(pal.inks[inkIdx], 0.96 + Math.random() * 0.08);
+    const r = 22 + Math.random() * 26;
+    const op = drop(x, y, r, col, performance.now(), reduce ? 1 : 420);
+    if (queue.length) { live.textContent = 'Wait until the comb has passed.'; return; }
+    ops.push(op); dirty = true; live.textContent = '';
+  }
+
+  function userComb() {
+    if (queue.length) return;
+    if (ops.length + 1 > MAX_OPS) { live.textContent = 'The bath is full. Start a new bath.'; return; }
+    const t = performance.now();
+    addComb(t, false);
+    if (reduce) queue[queue.length - 1].t0 = -1e9;
+    dirty = true;
+  }
+
+  function nextInk() {
+    inkIdx = (inkIdx + 1) % pal.inks.length;
+    swatch.style.background = rgb(pal.inks[inkIdx]);
+  }
+
+  cv.addEventListener('pointerdown', e => { const [x, y] = toWorld(e); userDrop(x, y); });
+  cv.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) userDrop(W / 2, H / 2); });
+  document.getElementById('comb').onclick = userComb;
+  document.getElementById('again').onclick = () => { newBath(true); live.textContent = ''; };
+  document.getElementById('color').onclick = nextInk;
+  const teeth = document.getElementById('teeth'), teethOut = document.getElementById('teethOut');
+  function setTeeth(n) {
+    fineTeeth = n; teeth.value = n; teethOut.textContent = n + ' teeth';
+    teeth.setAttribute('aria-valuetext', n + ' teeth on the fine comb');
+  }
+  teeth.addEventListener('input', () => {
+    setTeeth(parseInt(teeth.value, 10) || 8);
+    const left = (2 - combCount % 3 + 3) % 3;   // presses of Comb before the fine comb comes round
+    live.textContent = left === 0 ? 'The next comb is the fine one.' : 'The fine comb comes after ' + left + (left === 1 ? ' more stroke.' : ' more strokes.');
+  });
+  addEventListener('keydown', e => {
+    if (e.repeat || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'c') userComb(); else if (k === 'n') newBath(true); else if (k === 'i') nextInk();
+  });
+  addEventListener('resize', resize);
+
+  resize();
+  // ?seed=N and ?combs=0..3 are for looking at one bath at each stage; ?still skips the animation
+  const q = new URLSearchParams(location.search);
+  if (q.has('seed')) seed = parseInt(q.get('seed'), 10) || 1;
+  if (q.has('teeth')) setTeeth(Math.max(4, Math.min(20, parseInt(q.get('teeth'), 10) || 8)));
+  if (q.has('combs')) demoCombs = Math.max(0, Math.min(3, parseInt(q.get('combs'), 10) || 0));
+  newBath(!q.has('still'));
+  // ?probe runs the same handlers a visitor would: two ink changes, three drops, one comb
+  if (q.has('probe')) {
+    nextInk(); nextInk();
+    userDrop(300, 300); userDrop(320, 315); userDrop(700, 450);
+    setTimeout(() => {
+      teeth.value = 14; teeth.dispatchEvent(new Event('input'));   // the slider, as a hand would move it
+      userComb();
+      const last = queue[queue.length - 1];
+      live.textContent = 'probe: ' + ops.length + ' started, ' + queue.length + ' queued; comb ' + combCount + ' axis ' + last.axis + ' spacing ' + last.s.toFixed(1) + ' (' + teethOut.textContent + ')';
+    }, 700);
+    setTimeout(() => { live.textContent += '; build ' + firstMs.toFixed(0) + ' ms; moving frame ' + lo.width + 'x' + lo.height + ': avg ' + (frameSum / Math.max(1, frameN)).toFixed(1) + ' ms, max ' + frameMax.toFixed(1) + ' ms over ' + frameN + '; settled ' + settled; }, 2500);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

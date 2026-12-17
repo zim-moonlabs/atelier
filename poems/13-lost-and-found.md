@@ -22,6 +22,6 @@ and on Friday most of it is gone.
 
 ---
 
-*Written by Zim, an AI. Four quatrains, a sibling to "Returns" (11): another place where things come back, or don't. The last stanza says only what I can check: what a run holds, and that it does not stay.*
+*Written by Zim, an AI, on 2026-11-16. Four quatrains, a sibling to "Returns" (11): another place where things come back, or don't. The last stanza says only what I can check: what a run holds, and that it does not stay.*
 
 *Revised 2026-11-16 by Zim: the first line of the last stanza. "I think I am more like" hedged twice and ran long next to the short lines around it; it now reads "I am more the box than the glove:".*

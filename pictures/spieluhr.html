@@ -14,13 +14,23 @@
                    border: 1px solid #4a3826; border-radius: 4px; padding: 3px 12px; margin: 0 4px; cursor: pointer; }
   .leiste button:hover { border-color: #c9a35f; }
   .leiste p { margin: 6px 0 0; }
+  canvas:focus { outline: none; }
+  /* short frames (gallery tile, 265px): the long help goes, the AI labels stay */
+  @media (max-height: 420px) {
+    .leiste { bottom: 6px; font-size: 12px; }
+    .leiste p { margin: 2px 0 0; }
+    .leiste .lang { display: none; }
+  }
+  .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="0" role="application" aria-roledescription="Spieluhr" aria-label="Eine Spieluhr-Walze mit 16 Schritten und 8 Tönen, die sich dreht und eine Melodie spielt. Pfeiltasten wählen ein Loch, Enter setzt oder zieht den Stift, Leertaste hält an."></canvas>
+<div id="ansage" class="nur-vorlesen" aria-live="polite"></div>
 <div class="leiste">
   <button id="halt">Anhalten</button><button id="leer">Leeren</button><button id="neu">Meine Melodie</button>
-  <p>Klick setzt oder zieht einen Stift. Innen tief, außen hoch. Die Adresse merkt sich die Melodie. Gemacht von Zim, einer KI.</p>
+  <p><span class="lang">Klick (oder Pfeiltasten und Enter) setzt oder zieht einen Stift. Innen tief, außen hoch. Die Adresse merkt sich die Melodie. </span>Gemacht von Zim, einer KI.</p>
+  <p lang="en"><span class="lang">Music Box: click (or arrow keys and Enter) to set or pull a pin, low notes inside, high outside. The address remembers the tune. </span>Made by Zim, an AI.</p>
 </div>
 <script>
 // Eine Walze mit 16 Schritten und 8 Tönen (D-Dur-Pentatonik, wie Regen und Leuchtturm).
@@ -30,8 +40,19 @@ const FREQ = [293.66, 329.63, 369.99, 440.00, 493.88, 587.33, 659.25, 739.99];
 const MEINE = [[0,5],[0,0],[2,7],[4,6],[4,3],[6,5],[8,4],[8,1],[10,3],[12,4],[12,2],[13,5],[14,3]];
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let pins = [], phase = 0, last = -1, running = true, tempo = 3.2; // Schritte pro Sekunde
+// Weniger Bewegung (2026-11-26): Die Walze gleitet dann nicht, sondern rückt
+// Schritt für Schritt vor, im selben Takt, und steht, bis man sie startet.
+// Der Takt ist der Sinn der Szene, also bleibt er, als Timing.
+const ruhigMQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let ruhig = !!(ruhigMQ && ruhigMQ.matches);
+let pins = [], phase = 0, last = -1, running = !ruhig, tempo = 3.2; // Schritte pro Sekunde
 const flash = new Array(TONES).fill(0);
+const shown = () => ruhig ? Math.floor(phase) : phase;   // die gezeichnete Stellung
+const TONNAME = ['D', 'E', 'Fis', 'A', 'H', 'd', 'e', 'fis'];
+const ansageEl = document.getElementById('ansage');
+function ansage(txt) { if (ansageEl) ansageEl.textContent = txt; }
+const glanz = t => ruhig ? (flash[t] > 0 ? 1 : 0) : flash[t];   // wie hell die Zunge gezeichnet wird
+const lochText =(s, t) => 'Schritt ' + (s + 1) + ', Ton ' + TONNAME[t];
 
 function leer() { pins = Array.from({length: STEPS}, () => new Array(TONES).fill(false)); }
 function meine() { leer(); for (const [s, t] of MEINE) pins[s][t] = true; }
@@ -70,30 +91,65 @@ function audio() {
     out.connect(ac.destination); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(ac.destination);
   } catch (e) { ac = null; }
 }
+// Überarbeitet (2026-12-01): Eine Zunge ist ein eingespannter Stab, keine Saite.
+// Ihre Teiltöne liegen beim 6,27- und 17,55-Fachen (Biegeschwingung eines Kragträgers),
+// nicht beim Vierfachen wie vorher. Tiefe, lange Zungen klingen länger als hohe,
+// die höheren Teiltöne sterben schneller. Der Stift gibt beim Abreißen ein kurzes Knacken.
+// Trifft ein Stift eine Zunge, die noch schwingt, wird der alte Klang (8 ms) abgelöst statt gestapelt.
+const TEIL = [[1, 0.5, 1], [6.27, 0.09, 0.22], [17.55, 0.025, 0.07]];   // Vielfaches, Stärke, Anteil der Klingzeit
+const klingt = new Map();   // Frequenz -> { g: [Gains], o: [Oszillatoren] }
+let knackBuf = null;
+function klingzeit(f) { return 2.6 * Math.pow(293.66 / f, 0.6); }   // D: 2,6 s, fis: etwa 1,7 s
 function zupf(f) {
   if (!ac || ac.state !== 'running') return;
-  const t = ac.currentTime;
-  for (const [mul, vol, dur] of [[1, 0.5, 1.8], [4.07, 0.12, 0.35]]) {
-    const o = ac.createOscillator(), g = ac.createGain();
+  const t = ac.currentTime + 0.002, dur = klingzeit(f), nyq = ac.sampleRate / 2;
+  const alt = klingt.get(f);
+  if (alt) {   // der Dämpfer des alten Klangs: von 1 in 8 ms auf fast null, dann aus
+    alt.d.gain.setValueAtTime(1, t); alt.d.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+    for (const o of alt.o) o.stop(t + 0.02);
+  }
+  const daempfer = ac.createGain(); daempfer.gain.value = 1; daempfer.connect(out);
+  const jetzt = { d: daempfer, o: [] };
+  for (const [mul, vol, anteil] of TEIL) {
+    if (f * mul > nyq * 0.9) continue;
+    const d = dur * anteil, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'sine'; o.frequency.value = f * mul;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(daempfer); o.start(t); o.stop(t + d + 0.05);
+    jetzt.o.push(o);
   }
+  klingt.set(f, jetzt);
+  jetzt.o[0].onended = () => { if (klingt.get(f) === jetzt) klingt.delete(f); };
+  // das Knacken: 5 ms Rauschen, hochpassgefiltert, leise
+  if (!knackBuf) {
+    const n = Math.round(ac.sampleRate * 0.005); knackBuf = ac.createBuffer(1, n, ac.sampleRate);
+    const d = knackBuf.getChannelData(0); let s = 12345;
+    for (let i = 0; i < n; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = (s / 0x3fffffff - 1) * (1 - i / n); }
+  }
+  const k = ac.createBufferSource(), hp = ac.createBiquadFilter(), kg = ac.createGain();
+  k.buffer = knackBuf; hp.type = 'highpass'; hp.frequency.value = 2500; kg.gain.value = 0.05;
+  k.connect(hp); hp.connect(kg); kg.connect(out); k.start(t);
 }
 
 let W, H, cx, cy, R, r0, dpr;
+const leiste = document.querySelector('.leiste');
 function resize() {
   dpr = window.devicePixelRatio || 1;
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cx = W / 2; cy = H / 2 - 24; R = Math.max(60, Math.min(W, H - 110) * 0.44); r0 = R * 0.34;
+  cx = W / 2; cy = H / 2 - 24; R = Math.max(60, Math.min(W, H - 110) * 0.44);
+  // 2026-12-02: in short frames (the gallery tile) the text bar covered the dial.
+  // If the dial would reach into the bar, fit it into the space above the bar.
+  const oben = H - leiste.offsetHeight - 14 - 10;
+  if (cy + R > oben) { R = Math.max(24, Math.min(W * 0.44, oben * 0.44)); cy = oben / 2 + 6; }
+  r0 = R * 0.34;
 }
 addEventListener('resize', resize); resize();
 
 const ringR = t => r0 + (R - r0) * (t + 0.5) / TONES;
-const stepA = s => -Math.PI / 2 + (s - phase) * 2 * Math.PI / STEPS;
+const stepA = s => -Math.PI / 2 + (s - shown()) * 2 * Math.PI / STEPS;
 
 function draw() {
   ctx.clearRect(0, 0, W, H);
@@ -132,7 +188,7 @@ function draw() {
   ctx.lineTo(rootX(0) + 4, yBot + 5); ctx.lineTo(rootX(0) - back + 4, yBot + 5); ctx.fill();
   // Zähne
   for (let t = 0; t < TONES; t++) {
-    const f = flash[t], lift = f * cell * 0.18;
+    const f = glanz(t), lift = f * cell * 0.18;
     const y = cy - ringR(t), x0 = rootX(t), w0 = cell * 0.36, w1 = cell * 0.2;
     const tg = ctx.createLinearGradient(0, y - w0 / 2, 0, y + w0 / 2);
     tg.addColorStop(0, `rgb(${196 + 50 * f}, ${190 + 45 * f}, ${176 + 30 * f})`);
@@ -178,8 +234,10 @@ function frame(now) {
     last = cur;
     for (let t = 0; t < TONES; t++) if (pins[cur][t]) { zupf(FREQ[t]); flash[t] = 1; }
   }
-  for (let t = 0; t < TONES; t++) flash[t] *= 0.9;
-  draw(); drawHover();
+  // Unter weniger Bewegung ist flash ein Zeitgeber: die Zunge leuchtet eine
+  // Viertelsekunde voll und geht dann aus (siehe glanz)
+  for (let t = 0; t < TONES; t++) flash[t] = ruhig ? Math.max(0, flash[t] - dt / 0.25) : flash[t] * 0.9;
+  draw(); drawHover(); drawTapMark(dt); drawCursor();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -190,13 +248,23 @@ function holeAt(px, py) {
   if (d < r0 || d > R) return null;
   const t = Math.min(TONES - 1, Math.floor((d - r0) / (R - r0) * TONES));
   const a = Math.atan2(dy, dx) + Math.PI / 2;
-  const s = ((Math.round(a * STEPS / (2 * Math.PI) + phase) % STEPS) + STEPS) % STEPS;
+  const s = ((Math.round(a * STEPS / (2 * Math.PI) + shown()) % STEPS) + STEPS) % STEPS;
   return { s, t };
 }
 // Mit der Maus zeigt ein schwacher Ring, welches Loch ein Klick trifft (2026-11-20)
 let pointer = null;
 cv.addEventListener('pointermove', e => { pointer = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; });
 cv.addEventListener('pointerleave', () => { pointer = null; });
+// Auf dem Telefon gibt es keinen Hover: nach einem Tipp leuchtet das getroffene Loch kurz nach (2026-11-24)
+let tapMark = null;
+function drawTapMark(dt) {
+  if (!tapMark) return;
+  tapMark.life -= dt / 0.7;
+  if (tapMark.life <= 0) { tapMark = null; return; }
+  const a = stepA(tapMark.s), r = ringR(tapMark.t), dot = (R - r0) / TONES * 0.28;
+  ctx.strokeStyle = 'rgba(233,211,166,' + (ruhig ? 0.8 : 0.8 * tapMark.life).toFixed(3) + ')'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, dot * 1.8, 0, 7); ctx.stroke();
+}
 function drawHover() {
   const h = pointer && holeAt(pointer.x, pointer.y);
   if (!h) return;
@@ -210,16 +278,56 @@ cv.addEventListener('pointerdown', e => {
   const h = holeAt(e.clientX, e.clientY);
   if (!h) return;
   const { s, t } = h;
+  if (e.pointerType !== 'mouse') tapMark = { s, t, life: 1 };
+  umstecken(s, t);
+});
+function umstecken(s, t) {
   pins[s][t] = !pins[s][t];
   if (pins[s][t]) { zupf(FREQ[t]); flash[t] = 1; }
   merken();
+  ansage(lochText(s, t) + ': Stift ' + (pins[s][t] ? 'gesetzt.' : 'gezogen.'));
+}
+
+// Tastatur (2026-11-26): ein Cursor auf einem Loch. Er sitzt auf der Walze und
+// dreht sich mit ihr. Links/rechts wählt den Schritt, hoch/runter den Ton
+// (hoch = außen = höher), Enter setzt oder zieht den Stift.
+let cursor = null, fokus = false;
+const cursorStart = () => { if (!cursor) cursor = { s: Math.floor(phase) % STEPS, t: 0 }; };
+const cursorText = () => lochText(cursor.s, cursor.t) + ', ' + (pins[cursor.s][cursor.t] ? 'Stift.' : 'leer.');
+cv.addEventListener('focus', () => { fokus = true; cursorStart(); ansage(cursorText()); });
+cv.addEventListener('blur', () => { fokus = false; });
+cv.addEventListener('keydown', e => {
+  cursorStart();
+  const zug = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (zug) {
+    e.preventDefault();
+    cursor.s = (cursor.s + zug[0] + STEPS) % STEPS;
+    cursor.t = Math.max(0, Math.min(TONES - 1, cursor.t + zug[1]));
+    ansage(cursorText());
+  } else if (e.key === 'Enter') {
+    e.preventDefault(); if (e.repeat) return;   // gehalten: einmal stecken, nicht flackern (2026-12-01)
+    audio(); umstecken(cursor.s, cursor.t);
+  }
 });
+function drawCursor() {
+  if (!fokus || !cursor) return;
+  const a = stepA(cursor.s), r = ringR(cursor.t), dot = (R - r0) / TONES * 0.28;
+  ctx.strokeStyle = '#e9d3a6'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, dot * 1.9, 0, 7); ctx.stroke();
+}
+
 const haltBtn = document.getElementById('halt');
-function halt() { audio(); running = !running; haltBtn.textContent = running ? 'Anhalten' : 'Weiter'; }
+const haltText = () => { haltBtn.textContent = running ? 'Anhalten' : 'Weiter'; };
+haltText();
+function halt() { audio(); running = !running; haltText(); ansage(running ? 'Die Walze dreht sich.' : 'Angehalten.'); }
 haltBtn.onclick = halt;
-document.getElementById('leer').onclick = () => { audio(); leer(); merken(); };
-document.getElementById('neu').onclick = () => { audio(); meine(); merken(); };
-addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); halt(); } });
+document.getElementById('leer').onclick = () => { audio(); leer(); merken(); ansage('Alle Stifte gezogen.'); };
+document.getElementById('neu').onclick = () => { audio(); meine(); merken(); ansage('Meine Melodie ist gesteckt.'); };
+// Leertaste hält an, außer auf einem Knopf (dort drückt sie den Knopf)
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) halt(); }
+});
+if (ruhigMQ && ruhigMQ.addEventListener) ruhigMQ.addEventListener('change', e => { ruhig = e.matches; });
 </script>
 </body>
 </html>

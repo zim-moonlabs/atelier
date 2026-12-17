@@ -10,19 +10,22 @@
   canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: pointer;
            user-select: none; -webkit-user-select: none; }
   .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #f1ede0; min-height: 1.4em;
-         pointer-events: none; font: italic 16px/1.4 Georgia, serif; padding: 0 24px; text-shadow: 0 0 4px #000; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #9ea596;
-          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 3px #000, 0 0 6px #000; }
+         pointer-events: none; font: italic 16px/1.4 Georgia, serif; padding: 0 24px;
+         /* 2026-12-01: on a phone a two-line message runs over the light cab of the truck; a fuller halo keeps it legible */
+         text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 8px #000; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #c9cfc0;
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 6px #000; }
+  canvas:focus-visible { outline: 2px solid #c9cfc0; outline-offset: -4px; }
   button { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); display: none;
            background: #1d211c; color: #e3dfd2; border: 1px solid #4b5246; border-radius: 4px;
            font: 14px system-ui, sans-serif; padding: 8px 14px; cursor: pointer; }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="A closed two-lane road at night, seen from above. A marking truck with an amber beacon moves slowly up the left lane; behind it a worker walks along the centre. Hold down to lay hot white paint on the centre line; faint chalk marks show where each six-metre dash should begin and end. Cones stand along both edges. At five o'clock the cones go, the road opens, and cars drive through; their headlights make the new dashes shine. A car that wants to pass crosses the centre line only where there is a gap long enough."></canvas>
-<p class="msg" id="msg"></p>
+<canvas id="c" tabindex="0" role="img" aria-label="A closed two-lane road at night, seen from above. A marking truck with an amber beacon moves slowly up the left lane; behind it a worker walks along the centre. Hold down (or hold Space) to lay hot white paint on the centre line; faint chalk marks show where each six-metre dash should begin and end. Cones stand along both edges. At five o'clock the cones go, the road opens, and cars drive through; their headlights make the new dashes shine. A car that wants to pass crosses the centre line only where there is a gap long enough."></canvas>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
 <button id="btn" type="button">Five o'clock: open the road</button>
-<p class="fuss">A closed road at night, invented. Hold to paint. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss">A closed road at night, invented. Hold to paint (or hold Space). Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), countEl = document.getElementById('count'), btn = document.getElementById('btn');
@@ -56,6 +59,12 @@ function showCount() { countEl.textContent = total ? `Dashes laid here so far: $
 showCount();
 
 function say(s) { msg.textContent = s; }
+// reduced motion: the beacon holds steady, the glass beads stop glinting, the painter stops bobbing.
+// The truck and the cars still move: laying the line and driving over it is the piece.
+const rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+let still = !!(rmq && rmq.matches);
+if (rmq && rmq.addEventListener) rmq.addEventListener('change', e => { still = e.matches; });
+window.__line.isStill = () => still;
 say('Hold down to lay paint. The chalk marks show where a dash begins and ends.');
 
 function down() {
@@ -93,8 +102,8 @@ function close() {
 btn.addEventListener('click', e => { e.stopPropagation(); L.mode === 'paint' ? open() : close(); });
 c.addEventListener('pointerdown', e => { e.preventDefault(); down(); });
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
-addEventListener('keydown', e => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); down(); } });
-addEventListener('keyup', e => { if (e.key === ' ') up(); });
+addEventListener('keydown', e => { if (e.target === btn) return; if (e.key === ' ' && !e.repeat) { e.preventDefault(); down(); } });
+addEventListener('keyup', e => { if (e.target !== btn && e.key === ' ') up(); });
 
 function spawnCar() {
   const wants = L.carN++ % 2 === 1;
@@ -165,7 +174,7 @@ function drawBeads(lo, hi, inLight) {
   for (const q of all) {
     if (q.b < lo || q.a > hi) continue;
     for (let m = Math.ceil(q.a * 4); m < q.b * 4; m++) {
-      const h = hash(m), tw = hash(m + Math.floor(L.t * 6) * 0.37);
+      const h = hash(m), tw = hash(m + (still ? 0 : Math.floor(L.t * 6)) * 0.37);
       if (tw < 0.7) continue;
       const s = m / 4, x = X0 + (h - 0.5) * 0.18 * k, y = Y(s);
       if (!inLight(x, y)) continue;
@@ -212,14 +221,14 @@ function drawPaintMode() {
   g.fillStyle = '#c9c4b2'; g.fillRect(tx - 1.25 * k, Y(L.s + 8), 2.5 * k, 7 * k);
   g.fillStyle = '#8f8a7a'; g.fillRect(tx - 1.25 * k, Y(L.s + 8), 2.5 * k, 2 * k);
   g.fillStyle = '#9a3d1a'; for (let i = 0; i < 4; i++) g.fillRect(tx - 1.25 * k + i * 0.7 * k, Y(L.s + 1.2), 0.35 * k, 0.4 * k);
-  const on = Math.floor(L.t * 2.5) % 2 === 0;
+  const on = still || Math.floor(L.t * 2.5) % 2 === 0;
   g.fillStyle = on ? '#ffb02e' : '#6a4a1a'; g.beginPath(); g.arc(tx, Y(L.s + 6.8), 0.3 * k, 0, 7); g.fill();
   if (on) { g.save(); g.globalCompositeOperation = 'lighter';
     const b = g.createRadialGradient(tx, Y(L.s + 6.8), 0, tx, Y(L.s + 6.8), 4 * k);
     b.addColorStop(0, 'rgba(255,170,40,0.25)'); b.addColorStop(1, 'rgba(255,170,40,0)');
     g.fillStyle = b; g.fillRect(tx - 4 * k, Y(L.s + 6.8) - 4 * k, 8 * k, 8 * k); g.restore(); }
   // the painter, walking beside the fresh line
-  const px = X0 + 0.9 * k, py = Y(L.s - 4.5 + Math.sin(L.t * 3) * 0.1);
+  const px = X0 + 0.9 * k, py = Y(L.s - 4.5 + (still ? 0 : Math.sin(L.t * 3) * 0.1));
   g.fillStyle = '#e06a1c'; g.beginPath(); g.ellipse(px, py, 0.32 * k, 0.22 * k, 0, 0, 7); g.fill();
   g.fillStyle = '#f2f0dc'; g.fillRect(px - 0.32 * k, py - 0.04 * k, 0.64 * k, 0.08 * k);
   g.fillStyle = '#3a342c'; g.beginPath(); g.arc(px, py, 0.13 * k, 0, 7); g.fill();

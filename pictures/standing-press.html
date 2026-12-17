@@ -14,6 +14,15 @@
   button{font:inherit;color:#e6e1d3;background:#2a2c31;border:1px solid #4a4e56;border-radius:6px;padding:.55em 1em;cursor:pointer;min-height:44px}
   button:disabled{opacity:.4;cursor:default}
   .fuss{font-size:13px;opacity:.8;text-align:center;max-width:34em;margin-top:1.2em}
+  /* gallery tile (354x265, inert): the press filled the whole tile and the caption with the
+     AI label fell below it. At tile heights show the picture and the caption only. No real
+     window is this short, so the full page is unchanged. */
+  @media (max-height:300px){
+    main{padding:6px .8em 0}
+    svg{width:auto;max-width:100%;height:calc(100vh - 84px)}
+    #uhr,#zeile,.knoepfe{display:none}
+    .fuss{font-size:12px;line-height:1.35;margin-top:6px;text-wrap:balance}
+  }
 </style>
 </head>
 <body>
@@ -159,16 +168,20 @@ function clock(h){
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (m.s.out) drawBook(); else drawPress();
     uhr.textContent = clock(m.s.hour) + (m.s.hour >= 24 ? ' next day' : '');
-    bDreh.disabled = m.s.out || m.s.turns >= 6;
-    bWart.disabled = m.s.out || m.s.hour >= 32;
-    bRaus.disabled = m.s.out;
+    bDreh.disabled = m.s.turns >= 6;
+    bWart.disabled = m.s.hour >= 32;
+    // once the book is out the press is done with; show only the one thing left to do
+    bDreh.hidden = bWart.hidden = bRaus.hidden = m.s.out;
     bNeu.hidden = !m.s.out;
+    svg.setAttribute('aria-label', m.s.out
+      ? 'The book out of the press, lying on the bench, seen from its fore-edge.'
+      : 'An iron standing press with a book between two pressing boards.');
     say();
   }
   bDreh.onclick = function(){ m.turn(); render(); };
   bWart.onclick = function(){ m.wait(); render(); };
-  bRaus.onclick = function(){ m.takeOut(); render(); };
-  bNeu.onclick = function(){ m = makeModel(); render(); };
+  bRaus.onclick = function(){ m.takeOut(); render(); bNeu.focus(); };
+  bNeu.onclick = function(){ m = makeModel(); render(); bDreh.focus(); };
   render();
 })();
 </script>

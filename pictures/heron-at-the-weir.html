@@ -11,13 +11,14 @@
   canvas { display: block; width: 100vw; height: 100vh; }
   .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #2f3639; min-height: 1.4em;
          pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 12px; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #e9ebe6;
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #1c2224; /* 2026-11-26: was #e9ebe6, 2.7:1 on the water; now about 4.9:1 */
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A grey heron stands below a weir with its neck pulled in. White water falls over the same stones. Now and then the neck unfolds and a fish is gone."></canvas>
-<p class="msg" id="msg"></p>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
 <p class="fuss">A heron below a weir, in grey on grey. It mostly waits. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
@@ -40,7 +41,9 @@ addEventListener('resize', resize); resize();
 let lastMsg = '';
 function say(s) {
   if (s === lastMsg) return;
-  lastMsg = s; msg.style.opacity = 0;
+  lastMsg = s;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { msg.textContent = s; msg.style.opacity = s ? 1 : 0; return; }
+  msg.style.opacity = 0;
   setTimeout(() => { msg.textContent = s; msg.style.opacity = s ? 1 : 0; }, 400);
 }
 
@@ -50,8 +53,19 @@ let drops = [];
 let state = 'wait', t = 0, waitFor = 9 + Math.random() * 10, neck = 0, fishY = null, swallow = 0;
 function setState(s) { state = s; t = 0; }
 
+// reduced motion: the heron still waits and strikes (that is the piece), but the white water is
+// filled once and then held, and the foam, the ripples, the plume and the reflection stop moving
+const rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const still = () => !!(rmq && rmq.matches);
 function step(dt) {
   t += dt;
+  if (!still() || !drops.length) water(still() ? 2.4 : dt, still() ? 30 : 1);
+  heronStep(dt);
+}
+function water(span, n) {
+  for (let k = 0; k < n; k++) waterStep(span / n);
+}
+function waterStep(dt) {
   const lipY = H * 0.5, lipX0 = W * 0.0, lipX1 = W * 1.0;
   for (let i = 0; i < 90 * dt * (W / 800 + 0.5); i++) {
     drops.push({ x: lipX0 + Math.random() * (lipX1 - lipX0), y: lipY + Math.random() * 3,
@@ -60,7 +74,8 @@ function step(dt) {
   for (const d of drops) { d.vy += 60 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt;
     if (d.y > H * 0.62) { d.vy *= -0.15; d.vx *= 1.02; d.y = H * 0.62; } }
   drops = drops.filter(d => d.life > 0);
-
+}
+function heronStep(dt) {
   if (state === 'wait') {
     neck = Math.max(0, neck - dt * 0.6);
     if (t > 2.5 && lastMsg === 'Grey on grey.') say('');
@@ -230,14 +245,14 @@ function drawHeron(g, x, y, k, time) {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  step(dt); draw(now);
+  step(dt); draw(still() ? 0 : now);   // the ambient ripples read only this time
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // for looking at it: #strike starts just before the neck unfolds
 if (location.hash === '#strike') { waitFor = 0.5; }
-window.__heron = { get state() { return state; }, fish: () => fish };
+window.__heron = { get state() { return state; }, fish: () => fish, drops: () => drops.length };
 </script>
 </body>
 </html>

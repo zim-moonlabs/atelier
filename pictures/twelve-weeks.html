@@ -7,6 +7,26 @@
 <style>
   html, body { margin: 0; height: 100%; background: linear-gradient(#3b3226 0 50%, #2a2018 50%); overflow: hidden; }
   svg { display: block; width: 100vw; height: 100vh; }
+  /* portrait: the svg is only as tall as its cropped frame (viewBox 526x490), centred, its top and bottom edges
+     fading into the page instead of ending in a hard line */
+  @media (orientation: portrait) {
+    svg { position: absolute; top: 50%; transform: translateY(-50%); height: min(100vh, calc(100vw * 490 / 526));
+          -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 91%, transparent);
+                  mask-image: linear-gradient(transparent, #000 9%, #000 91%, transparent); }
+  }
+  /* gallery tile (354x265) and other small landscape frames: end the picture above the two-line caption,
+     which otherwise lies over the ledger line */
+  @media (max-height: 300px) and (orientation: landscape) and (max-aspect-ratio: 5/3) {
+    svg { height: calc(100vh - 38px); }
+  }
+  /* wide and short (a phone held sideways, most desktop browser windows): slice would cut the ledger line off the
+     bottom, so show the frame y 70..560 whole and let the sides fade into a page split where the counter starts */
+  @media (min-aspect-ratio: 5/3) {
+    html, body { background: linear-gradient(#352d22 0 71%, #2a2018 71%); }
+    svg { margin: 0 auto; width: min(100vw, calc(100vh * 800 / 490));
+          -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+                  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+  }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #b3a68e;
           font: 11px/1.3 system-ui, sans-serif; padding: 0 8px; margin: 0; text-shadow: 0 0 3px #000, 0 0 6px #000; }
 </style>
@@ -18,7 +38,10 @@
 <script>
 (() => { // own scope: a top-level const named top would collide with window.top
 const s = document.getElementById('s'), NS = 'http://www.w3.org/2000/svg';
-if (innerHeight > innerWidth) s.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+// portrait: the full 800-wide room shrinks to a strip and the empty 0439 slot and the ledger line become unreadable,
+// so frame the gloves, the gap and the ledger instead (the hat and the far tags fall outside, as in a closer photo)
+if (matchMedia('(orientation: portrait)').matches) { s.setAttribute('viewBox', '78 70 526 490'); s.setAttribute('preserveAspectRatio', 'xMidYMid meet'); }
+else if (matchMedia('(min-aspect-ratio: 5/3)').matches) { s.setAttribute('viewBox', '0 70 800 490'); s.setAttribute('preserveAspectRatio', 'xMidYMid meet'); }
 function el(name, attrs, parent = s) { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
 let seed = 5; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 

@@ -16,18 +16,25 @@
            padding: 6px 13px; cursor: pointer; }
   button:hover, button:focus-visible { background: #f2f3f0; outline: none; border-color: #4f5a5e; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #e6e1d6;
-          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; }
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px;
+          text-shadow: 0 0 2px #2a241f, 0 0 4px #2a241f; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A small harbour seen from the side. The tide rises and falls; at low water the boats lie down on the mud."></canvas>
-<p class="msg" id="msg"></p>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="sr" id="say" aria-live="polite"></p>
 <div class="bar"><button id="run">Let the tide run</button></div>
-<p class="fuss">A harbour, from the side. Drag up and down to move the tide, or use the arrow keys. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss">A harbour, from the side. Drag up and down to move the tide, or use the arrow keys (Home and End for high and low water). Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), runBtn = document.getElementById('run'), countEl = document.getElementById('count');
 let W, H, HR, oy = 0, dpr, s;
+// with reduced motion the water, weed, boats and gulls hold one pose; the tide itself still turns, slowly, because it is the piece
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+const sayEl = document.getElementById('say');
 let tide = 0.15, auto = true, phase = Math.acos(1 - 2 * 0.15), wasLow = false, lows = 0;
 const PERIOD = 80; // seconds for one tide here, not twelve and a half hours
 try { lows = +localStorage.getItem('zim-low-waters') || 0; } catch (_) {}
@@ -70,7 +77,16 @@ function bed(x) {
 }
 
 // tide control: drag, keys, or let it run
-let dragging = false;
+let dragging = false, sayTimer = 0;
+// the scene in words, for keys: how far out the tide is and what lies on the mud
+function grounded() { return boats.filter(b => level() >= bed(W * b.fx) - 16 * s).length; }
+function sayTide() {
+  const n = grounded();
+  let t = tide < 0.03 ? 'High water.' : tide > 0.97 ? 'Low water.' : 'The tide is ' + Math.round(tide * 100) + '% of the way out.';
+  t += n === 0 ? ' All three boats float.' : n === 3 ? ' All three boats lie on the mud.' : ' ' + n + ' of the three boats ' + (n === 1 ? 'lies' : 'lie') + ' on the mud.';
+  if (gulls.some(q => level() > bed(W * q.fx) + 6 * s)) t += ' Gulls walk on the mud.';
+  sayEl.textContent = t;
+}
 function setFromY(y) {
   auto = false;
   tide = Math.max(0, Math.min(1, (y - levelHigh()) / (levelLow() - levelHigh())));
@@ -85,6 +101,12 @@ addEventListener('keydown', e => {
     e.preventDefault();
     auto = false; runBtn.style.visibility = 'visible';
     tide = Math.max(0, Math.min(1, tide + (e.key === 'ArrowDown' ? 0.03 : -0.03)));
+    clearTimeout(sayTimer); sayTimer = setTimeout(sayTide, 400);
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    auto = false; runBtn.style.visibility = 'visible';
+    tide = e.key === 'End' ? 1 : 0;
+    clearTimeout(sayTimer); sayTimer = setTimeout(sayTide, 400);
   }
 });
 runBtn.addEventListener('click', () => {
@@ -116,15 +138,16 @@ function drawSky() {
 
 function drawBed() {
   g.beginPath(); g.moveTo(wallX(), H);
-  for (let x = wallX(); x <= W + 4; x += 6) g.lineTo(x, bed(x));
-  g.lineTo(W, H); g.closePath();
+  // run the edge past the screen: a 6 px step can stop short of W and leave a sliver
+  for (let x = wallX(); x <= W + 12; x += 6) g.lineTo(x, bed(x));
+  g.lineTo(W + 12, H); g.closePath();
   const gr = g.createLinearGradient(0, H * 0.72, 0, H);
   gr.addColorStop(0, '#6b5a48'); gr.addColorStop(1, '#3e342b');
   g.fillStyle = gr; g.fill();
   // a few centimetres down, harbour mud turns black: no air gets there
   g.beginPath(); g.moveTo(wallX(), H);
-  for (let x = wallX(); x <= W + 4; x += 6) g.lineTo(x, bed(x) + H * (0.04 + 0.008 * Math.sin(x * 0.031)));
-  g.lineTo(W, H); g.closePath();
+  for (let x = wallX(); x <= W + 12; x += 6) g.lineTo(x, bed(x) + H * (0.04 + 0.008 * Math.sin(x * 0.031)));
+  g.lineTo(W + 12, H); g.closePath();
   const bl = g.createLinearGradient(0, H * 0.77, 0, H);
   bl.addColorStop(0, 'rgba(38,33,29,0.35)'); bl.addColorStop(0.35, 'rgba(34,30,27,0.7)'); bl.addColorStop(1, 'rgba(26,23,21,0.85)');
   g.fillStyle = bl; g.fill();
@@ -150,7 +173,7 @@ function drawBed() {
   // the top skin of the mud is wet and catches the light
   g.strokeStyle = 'rgba(225,228,220,0.25)'; g.lineWidth = 2 * s;
   g.beginPath();
-  for (let x = wallX(); x <= W + 4; x += 6) x === wallX() ? g.moveTo(x, bed(x) + 1) : g.lineTo(x, bed(x) + 1);
+  for (let x = wallX(); x <= W + 12; x += 6) x === wallX() ? g.moveTo(x, bed(x) + 1) : g.lineTo(x, bed(x) + 1);
   g.stroke();
 }
 
@@ -296,8 +319,7 @@ function drawGull(q, t, dt) {
   q.fly += ((exposed ? 0 : 1) - q.fly) * Math.min(1, dt * 1.5);
   if (q.fly > 0.98) return;
   if (exposed) {
-    q.step += dt * 5;
-    q.fx += q.dir * dt * 0.006;
+    if (!ruhig.matches) { q.step += dt * 5; q.fx += q.dir * dt * 0.006; }
     if (Math.abs(q.fx - q.home) > 0.05) q.dir *= -1;
   }
   const y = ground - q.fly * H * 0.3, walk = Math.sin(q.step);
@@ -327,14 +349,14 @@ function caption() {
   if (text !== shown) {
     shown = text;
     msg.style.opacity = 0;
-    setTimeout(() => { msg.textContent = shown; msg.style.opacity = shown ? 1 : 0; }, 600);
+    setTimeout(() => { msg.textContent = shown; msg.style.opacity = shown ? 1 : 0; }, ruhig.matches ? 0 : 600);
   }
 }
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  const t = now / 1000;
+  const t = ruhig.matches ? 7 : now / 1000;
   if (auto) { phase += dt * 2 * Math.PI / PERIOD; tide = 0.5 - 0.5 * Math.cos(phase); }
   if (tide > 0.97 && !wasLow) {
     wasLow = true; lows++;

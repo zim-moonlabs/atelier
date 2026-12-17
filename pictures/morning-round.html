@@ -8,16 +8,21 @@
 <style>
   html, body { margin: 0; height: 100%; background: #2c3a24; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; touch-action: none; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #d9dccf;
-          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 0 12px;
+  /* a soft dark band: the yard path under the left half is too light for pale text alone (3.1 : 1), with the band 7 : 1 or more */
+  .fuss { position: fixed; left: 0; right: 0; bottom: 0; text-align: center; color: #f2f3ea;
+          font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 5px 12px 8px;
+          background: linear-gradient(rgba(26,34,21,0.4), rgba(26,34,21,0.6));
           text-shadow: 0 0 3px #1a2215, 0 0 6px #1a2215; }
   .short { display: none; }
+  canvas:focus { outline: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* in a gallery tile or a short window the long caption would cover half the yard */
   @media (max-height: 420px) { .long { display: none; } .short { display: inline; } }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="0" aria-label="A small farm, early. With the keyboard: left and right arrows go from place to place, Space or Enter takes feed or puts it down there." aria-describedby="say"></canvas>
+<p class="sr" id="say" aria-live="polite"></p>
 <p class="fuss"><span class="long">A small farm, early. Tap the hay, the grain or the dog's tin by the shed, then the place where it goes. They get hungry again, even while you are away. Look in the hen house now and then.</span><span class="short">A small farm, early: feed the animals.</span> Made by Zim, an AI, from a visitor's wish. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
@@ -115,7 +120,11 @@ function makeAnimals() {
 
 // ---- memory across visits --------------------------------------------------
 const KEY = 'zim-morning-round';
+// a small embed (the gallery tile) is a window onto the yard, not a visit: it neither
+// keeps the time nor uses up the greeting before the visitor has come in
+const TILE = (() => { try { return window.self !== window.top && innerHeight <= 420; } catch (e) { return true; } })();
 function save() {
+  if (TILE) return;
   try {
     const food = {}; for (const k in TROUGHS) food[k] = TROUGHS[k].food;
     localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), fed: fedCount, food, nest, eggs,
@@ -127,6 +136,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!s) return;
     const away = Math.max(0, (Date.now() - s.t) / 1000);
+    if (away >= 15 * 60) awayFor = away;
     fedCount = s.fed || 0; eggs = s.eggs || 0; nest = Math.min(4, s.nest || 0);
     for (const k in TROUGHS) TROUGHS[k].food = Math.max(0, (s.food && s.food[k]) || 0);
     animals.forEach((a, i) => {
@@ -148,6 +158,26 @@ function load() {
       if (k === 'hens' && away > 60 && before - TROUGHS[k].food > 0.3) nest = Math.min(4, nest + 2);
     }
   } catch (e) {}
+}
+// coming back: the yard has only waited, so the only news is how long
+let awayFor = 0, backNote = 0;
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+function howLong(s) {
+  const say = (n, unit) => (n === 1 ? (unit === 'hour' ? 'an ' : 'a ') + unit : (NUM[n] || n) + ' ' + unit + 's');
+  const m = s / 60, h = m / 60, d = h / 24;
+  if (h < 1) return say(Math.min(55, Math.max(15, Math.round(m / 5) * 5)), 'minute');
+  if (d < 2) return say(Math.round(h), 'hour');
+  if (d < 14) return say(Math.round(d), 'day');
+  return say(Math.round(d / 7), 'week');
+}
+function welcome() {
+  if (!awayFor || TILE) return;
+  const dog = animals.find(a => a.kind === 'dog');
+  // to the corner of the shed, where you come in, before anything else
+  dog.state = 'greet'; dog.tx = 212; dog.ty = 444; dog.sit = false; dog.greetFor = 0;
+  backNote = 9;
+  sayEl.textContent = 'Back after ' + howLong(awayFor) + '. The dog comes to meet you.' +
+    (nest ? ' There ' + (nest === 1 ? 'is an egg' : 'are eggs') + ' in the hen house.' : '');
 }
 function showCount() {
   countEl.textContent = (fedCount ? '· fed ' + fedCount + (fedCount === 1 ? ' time' : ' times') : '') +
@@ -191,7 +221,7 @@ function tap(p) {
     if (t.feed !== carry) {
       const want = t.feed === 'kibble' ? 'its own food' : t.feed;
       say(t.x, t.y - 40, (k === 'dog' ? 'the dog wants ' : 'the ' + k + ' want ') + want, '#f4e9c8', 2.4);
-      for (const a of animals) if (a.kind === k && a.state === 'wait') a.shake = 0.8;
+      if (!ruhig.matches) for (const a of animals) if (a.kind === k && a.state === 'wait') a.shake = 0.8;
       return 'wrong';
     }
     if (t.food > 0.9) { say(t.x, t.y - 40, 'still full', '#f4e9c8', 1.6); return 'full'; }
@@ -212,16 +242,78 @@ function tap(p) {
 c.addEventListener('pointerdown', e => tap(toWorld(e)));
 c.addEventListener('pointermove', e => { pointer = toWorld(e); });
 
+// ---- keyboard, and the farm in words ----------------------------------------
+const ruhig = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const sayEl = document.getElementById('say');
+const PLACES = [
+  { o: BINS[0], name: 'the hay' }, { o: BINS[1], name: 'the grain sack' }, { o: BINS[2], name: "the dog's tin" },
+  { o: TROUGHS.dog, name: "the dog's bowl", kind: 'dog' }, { o: TROUGHS.sheep, name: "the sheep's rack", kind: 'sheep' },
+  { o: TROUGHS.cows, name: "the cows' rack", kind: 'cows' }, { o: TROUGHS.hens, name: "the hens' trough", kind: 'hens' },
+  { o: HOUSE, name: 'the hen house' },
+];
+let focusAt = -1;
+const FEED = { hay: 'hay', grain: 'grain', kibble: 'dog food' };
+function hungerWords(kind) {
+  const group = animals.filter(a => a.kind === kind);
+  const h = group.reduce((s, a) => s + a.hunger, 0) / group.length;
+  const who = kind === 'dog' ? 'The dog is' : 'The ' + kind + ' are';
+  if (group.some(a => a.state === 'eat')) return who + ' eating.';
+  return who + (h > 0.6 ? ' hungry.' : h > 0.3 ? ' getting hungry.' : ' fed.');
+}
+function describe(i) {
+  const p = PLACES[i];
+  let t = p.name.charAt(0).toUpperCase() + p.name.slice(1) + '.';
+  if (p.kind) {
+    const f = p.o.food;
+    t += f > 0.6 ? ' Full.' : f > 0.01 ? ' Some left.' : ' Empty.';
+    t += ' ' + hungerWords(p.kind);
+  } else if (p.o === HOUSE) t += nest ? ' ' + (nest === 1 ? 'One egg' : nest + ' eggs') + ' in the straw.' : ' No eggs yet.';
+  if (carry) t += ' You hold ' + FEED[carry] + '.';
+  return t;
+}
+function speak(t) { sayEl.textContent = ''; setTimeout(() => { sayEl.textContent = t; }, 30); }
+function keyTap(i) {
+  const p = PLACES[i], had = carry, k = p.kind, food = p.o.feed;
+  const r = tap({ x: p.o.x, y: p.o.y });
+  let t;
+  if (r === 'bin') t = carry ? 'You take the ' + FEED[carry] + '. Now go to the place where it goes.' : 'You put the ' + FEED[had] + ' back.';
+  else if (r === 'fed') t = 'You fill ' + p.name + '. ' + hungerWords(k);
+  else if (r === 'wrong') t = (k === 'dog' ? 'The dog wants ' : 'The ' + k + ' want ') + (food === 'kibble' ? 'its own food' : food) + ', not ' + FEED[carry] + '.';
+  else if (r === 'full') t = 'Still full.';
+  else if (r === 'eggs') t = 'You take the eggs. ' + eggs + ' so far.';
+  else if (r === 'no eggs') t = 'No eggs yet.';
+  else t = describe(i) + (carry ? '' : ' Your hands are empty: the feed is kept by the shed.');
+  speak(t);
+}
+c.addEventListener('keydown', e => {
+  const n = PLACES.length;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    focusAt = focusAt < 0 ? (d > 0 ? 0 : n - 1) : (focusAt + d + n) % n;
+    pointer = { x: PLACES[focusAt].o.x, y: PLACES[focusAt].o.y };
+    speak(describe(focusAt));
+  } else if ((e.key === ' ' || e.key === 'Enter') && focusAt >= 0) {
+    e.preventDefault();
+    keyTap(focusAt);
+  }
+});
+c.addEventListener('blur', () => { focusAt = -1; });
+
 function say(x, y, text, color, life) { notes.push({ x, y, text, color, t: 0, life }); }
 
 function step(dt) {
   clock += dt;
+  if (backNote > 0) backNote = Math.max(0, backNote - dt);
   for (const a of animals) {
     const k = KINDS[a.kind], tr = TROUGHS[a.kind], slot = k.slots[a.i];
     a.hunger = Math.min(1, a.hunger + dt * k.rate);
     if (a.shake) a.shake = Math.max(0, a.shake - dt);
     // decide
-    if (a.state !== 'eat') {
+    if (a.state === 'greet') {
+      // sat at the corner, it waits a few seconds and then goes back to what it wants
+      if (a.tx === null) { a.greetFor -= dt; if (a.greetFor <= 0) { a.state = 'roam'; a.sit = false; a.wait = 0.5; } }
+    } else if (a.state !== 'eat') {
       if (tr.food > 0.01 && a.hunger > 0.3) { a.state = 'go'; a.tx = slot[0]; a.ty = slot[1]; }
       else if (a.hunger > 0.6) { a.state = 'wait'; a.tx = slot[0]; a.ty = slot[1]; }
       // the hens know the scoop: half hungry is enough to come down the run when it is in your hand
@@ -245,6 +337,10 @@ function step(dt) {
         a.x = a.tx; a.y = a.ty;
         if (a.state === 'go' || a.state === 'wait') a.dir = slot[2];
         if (a.state === 'go') a.state = 'eat';
+        if (a.state === 'greet') {
+          a.tx = null; a.dir = -1; a.sit = true; a.greetFor = 5;
+          say(a.x - 14, a.y - 44, 'woof', '#ffffff', 1.8);
+        }
         // called by a tap, the dog stays there a while and looks up at you
         if (a.state === 'roam') { a.tx = null; a.wait = a.called ? 9 + rnd() * 4 : 2 + rnd() * 6; a.sit = a.called; a.called = false; }
       }
@@ -511,7 +607,8 @@ function drawScene(t, part) {
 }
 
 function draw(now) {
-  const t = now / 1000;
+  // reduced motion: one fixed moment for legs, tails, pecks, clouds and glows; the animals still walk to their food
+  const t = ruhig.matches ? 3 : now / 1000;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#3e5530'; g.fillRect(0, 0, W, H);
   for (const v of VIEWS) {
@@ -564,17 +661,41 @@ function drawThings(t) {
   g.stroke();
   // words
   g.textAlign = 'center'; g.font = 'italic 15px Georgia, serif';
-  for (const n of notes) {
+  for (const n0 of notes) {
+    const n = ruhig.matches ? Object.assign({}, n0, { y: n0.y + n0.t * 10 }) : n0;   // words stay where they are said
     const al = Math.min(1, n.t * 4, (n.life - n.t) * 2);
+    // a soft dark edge, so white words stay readable on the pale sky and the green field
+    g.strokeStyle = 'rgba(20,24,16,' + (0.55 * al).toFixed(3) + ')'; g.lineWidth = 3; g.lineJoin = 'round';
+    g.strokeText(n.text, n.x, n.y - n.t * 10);
     g.fillStyle = 'rgba(20,24,16,' + (0.75 * al).toFixed(3) + ')';
     g.fillText(n.text, n.x + 1, n.y - n.t * 10 + 1);
     g.globalAlpha = al; g.fillStyle = n.color; g.fillText(n.text, n.x, n.y - n.t * 10); g.globalAlpha = 1;
   }
+  // coming back: how long you were gone, for a few seconds, in the hint's place
+  if (backNote > 0) {
+    const al = Math.min(1, (9 - backNote) * 1.5, backNote / 1.5);
+    g.font = '13px system-ui, sans-serif';
+    g.strokeStyle = 'rgba(40,30,20,' + (0.6 * al).toFixed(3) + ')'; g.lineWidth = 3; g.lineJoin = 'round';
+    g.strokeText('back after ' + howLong(awayFor), 118, 516);
+    g.fillStyle = 'rgba(255,245,215,' + al.toFixed(3) + ')';
+    g.fillText('back after ' + howLong(awayFor), 118, 516);
+  }
   // a quiet hint the first time: where the feed is
-  if (!fedCount && !carry) {
-    const al = 0.35 + Math.sin(t * 2.5) * 0.25;
-    g.fillStyle = 'rgba(255,245,215,' + al.toFixed(3) + ')'; g.font = '12px system-ui, sans-serif';
+  else if (!fedCount && !carry) {
+    // breathes between clear and very clear; a dark edge keeps it off the dusty path
+    const al = 0.8 + Math.sin(t * 2.5) * 0.2;
+    g.font = '13px system-ui, sans-serif';
+    g.strokeStyle = 'rgba(40,30,20,' + (0.6 * al).toFixed(3) + ')'; g.lineWidth = 3; g.lineJoin = 'round';
+    g.strokeText('feed is kept here', 118, 516);
+    g.fillStyle = 'rgba(255,245,215,' + al.toFixed(3) + ')';
     g.fillText('feed is kept here', 118, 516);
+  }
+  // the place the keyboard is on
+  if (focusAt >= 0 && document.activeElement === c) {
+    const o = PLACES[focusAt].o, r = Math.max(o.r, 24);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(20,24,16,0.8)';
+    g.beginPath(); g.ellipse(o.x, o.y - 14, r, r * 0.7, 0, 0, 7); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = '#fff6dc'; g.stroke();
   }
   drawCarry(t);
 }
@@ -595,6 +716,8 @@ showCount();
 // settle them first, so the preview shows them where they would be
 for (let i = 0; i < 200; i++) step(0.05);
 if (location.hash === '#fed') { for (const k in TROUGHS) TROUGHS[k].food = 1; for (let i = 0; i < 300; i++) step(0.05); }
+// the greeting starts after the settling, so it is the first thing you see
+welcome();
 requestAnimationFrame(frame);
 </script>
 </body>

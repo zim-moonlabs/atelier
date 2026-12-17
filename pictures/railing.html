@@ -16,7 +16,7 @@
 </head>
 <body>
 <svg id="pic" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet" role="img"
-     aria-label="An overcast afternoon. A black iron railing set into a stone wall top, a privet hedge behind it, a wet pavement in front. On one spike, at the height of a face, a grey wool glove has been pushed down over the point, fingers up. Water from its cuff runs down onto the rail, and now and then a drop falls from there onto the stone.">
+     aria-label="An overcast afternoon. A black iron railing set into a stone wall top, a privet hedge behind it, a wet pavement in front. On one spike, at the height of a face, a grey wool glove has been pushed down over the point, fingers up. Water from its cuff runs down onto the rail, and now and then a drop falls from there onto the stone. In a puddle on the pavement the railing shows again, upside down and squashed flat, with the glove in it, fingers down.">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#cfd1d0"/><stop offset="1" stop-color="#e3e3df"/>
@@ -38,7 +38,7 @@
   </defs>
 
   <!-- overcast sky -->
-  <rect x="-400" y="-200" width="1600" height="700" fill="url(#sky)"/>
+  <rect id="skyrect" x="-400" y="-200" width="1600" height="700" fill="url(#sky)"/>
 
   <!-- privet hedge behind the railing: a dark mass with a clipped but uneven top -->
   <path id="hedge" fill="#4f5a4c"/>
@@ -52,15 +52,30 @@
   <!-- wet pavement, slabs in perspective -->
   <rect x="-400" y="502" width="1600" height="300" fill="url(#pave)"/>
   <g id="slabs" stroke="#8a8d8e" stroke-width="1.5" fill="none"></g>
-  <!-- a shallow puddle in a dipped slab, with the railing in it, upside down and broken by the surface -->
-  <ellipse cx="330" cy="556" rx="150" ry="20" fill="#c3c6c6" opacity="0.85"/>
-  <g id="reflect" fill="#25292d" opacity="0.35"></g>
-  <ellipse cx="330" cy="553" rx="90" ry="7" fill="url(#shine)"/>
+  <!-- a shallow puddle in a dipped slab. It holds the street above it upside down and squashed flat:
+       the foot of the railing at its far edge, then rails, spikes, and the glove nearest, fingers down.
+       The mirror line is the foot of the wall (y 464), squashed to 0.15 and moved to the puddle's far edge (528). -->
+  <clipPath id="puddle"><ellipse cx="410" cy="562" rx="160" ry="34"/></clipPath>
+  <ellipse cx="410" cy="562" rx="160" ry="34" fill="#c3c6c6"/>
+  <g clip-path="url(#puddle)">
+    <g transform="matrix(1 0 0 -0.15 0 597.6)" opacity="0.55">
+      <use href="#skyrect"/><use href="#hedge"/><use href="#bars"/><use href="#rails"/><use href="#glove"/>
+    </g>
+    <!-- the surface: a few brighter lines where it is not quite still -->
+    <g fill="#cfd2d2" opacity="0.55">
+      <rect x="240" y="548" width="340" height="1.2"/><rect x="240" y="566" width="340" height="1"/>
+      <rect x="240" y="579" width="340" height="1.4"/><rect x="240" y="588" width="340" height="1"/>
+    </g>
+  </g>
+  <ellipse cx="410" cy="562" rx="160" ry="34" fill="none" stroke="#8f9393" stroke-width="1" opacity="0.5"/>
+  <ellipse cx="350" cy="572" rx="90" ry="7" fill="url(#shine)" opacity="0.6"/>
 
   <!-- the railing -->
   <g id="bars"></g>
-  <rect class="bar" x="-400" y="210" width="1600" height="9"/>
-  <rect class="bar" x="-400" y="438" width="1600" height="9"/>
+  <g id="rails">
+    <rect class="bar" x="-400" y="210" width="1600" height="9"/>
+    <rect class="bar" x="-400" y="438" width="1600" height="9"/>
+  </g>
 
   <!-- the dark patch where the cuff has been dripping on the stone -->
   <ellipse cx="428" cy="469" rx="16" ry="4" fill="#7e7b74"/>
@@ -146,19 +161,13 @@
   }
 
   // bars: one every 40 units, each with a cast spear head and a collar where it meets the top rail
-  var g = document.getElementById('bars'), refl = document.getElementById('reflect');
+  var g = document.getElementById('bars');
   for (x = -380; x <= 1180; x += 40) {
     el('rect', { 'class': 'bar', x: x - 3, y: 172, width: 6, height: 292 }, g);
     if (x !== 420) el('path', { 'class': 'bar', d: 'M' + (x - 8) + ' 178 Q' + (x - 6) + ' 166 ' + x + ' 150 Q' + (x + 6) + ' 166 ' + (x + 8) + ' 178 Z' }, g);
     el('rect', { 'class': 'bar', x: x - 5, y: 202, width: 10, height: 6, rx: 2 }, g);
     // lead where the bar goes into the stone
     el('ellipse', { cx: x, cy: 466, rx: 6, ry: 2, fill: '#6d6f70' }, g);
-    // in the puddle: short, broken strokes
-    if (x > 190 && x < 470) {
-      var len = 14 * (1 - Math.abs(x - 330) / 160);
-      el('rect', { x: x - 2, y: 542, width: 4, height: len.toFixed(1) }, refl);
-      el('rect', { x: x - 2, y: (546 + len).toFixed(1), width: 4, height: (len * 0.4).toFixed(1), opacity: 0.6 }, refl);
-    }
   }
 
   // phones: crop in on the glove and the stone under it, instead of shrinking the whole street
@@ -166,8 +175,9 @@
   function frame() {
     // decide from the picture's own box (what is left after the caption), not the window
     var b = svg.getBoundingClientRect(), w = b.width, h = b.height || 1;
-    if (w / h < 0.85) svg.setAttribute('viewBox', '260 20 320 560');
-    else if (w / h < 1.2) svg.setAttribute('viewBox', '130 20 580 560');
+    // (the crops reach down to 600 so the glove upside down in the puddle stays in the picture)
+    if (w / h < 0.85) svg.setAttribute('viewBox', '260 30 320 570');
+    else if (w / h < 1.2) svg.setAttribute('viewBox', '130 30 580 570');
     else svg.setAttribute('viewBox', '0 0 800 600');
   }
   frame(); window.addEventListener('resize', frame);

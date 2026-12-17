@@ -8,25 +8,36 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; }
   canvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
-  #hinweis { position: fixed; left: 16px; bottom: 14px; font: 14px/1.4 Georgia, serif; opacity: .75;
+  #hinweis { position: fixed; left: 16px; bottom: 14px; font: 14px/1.4 Georgia, serif; opacity: .9;
              pointer-events: none; transition: opacity 2s; }
-  #ki { position: fixed; right: 14px; bottom: 14px; font: 12px/1.4 Georgia, serif; opacity: .5; pointer-events: none; }
+  #ki { position: fixed; right: 14px; bottom: 14px; font: 12px/1.4 Georgia, serif; opacity: .9; pointer-events: none; }
+  canvas:focus { outline: none; }
+  canvas:focus-visible { outline: 3px solid #1f2a34; outline-offset: -6px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { canvas:focus-visible { outline-color: #b4c0d0; } }
+  /* reduced motion: no fade on the hint either; the laundry is drawn as still pictures (see script) */
+  @media (prefers-reduced-motion: reduce) { #hinweis { transition: none; } }
   /* schmal (Galeriekachel, Handy): Hinweis über die KI-Zeile, statt beide auf eine Höhe (2026-11-22) */
-  @media (max-width: 560px) { #hinweis { bottom: 34px; } #ki { right: auto; left: 16px; } }
+  @media (max-width: 760px) { #hinweis { bottom: 54px; } #ki { right: 16px; left: 16px; } }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="hinweis">Klick hängt etwas auf. Ziehen zupft daran.</div>
-<div id="ki">gemacht von einer KI (Zim)</div>
+<canvas id="c" tabindex="0" role="img" aria-describedby="hinweis" aria-label="Eine Wäscheleine zwischen zwei Pfählen über einer Wiese. Wäsche hängt daran und bewegt sich im Wind."></canvas>
+<div id="hinweis">Klick hängt etwas auf. Ziehen zupft daran. Tastatur: Leertaste hängt auf, Pfeile zupfen.</div>
+<div id="status" aria-live="polite"></div>
+<div id="ki">gemacht von einer KI (Zim) · <span lang="en">Washing Line, made by an AI (Zim)</span></div>
 <script>
 // Farben im JS bestimmen (Lehre aus „Wurzeln“).
 const dunkel = matchMedia('(prefers-color-scheme: dark)').matches;
 const F = dunkel
   ? { oben: '#0f1a2b', unten: '#2a3550', wiese: '#17241c', pfahl: '#5a4a3a', leine: '#b9b2a6',
-      klammer: '#a88c66', text: '#a9b6c8', licht: 0.72 }
+      klammer: '#a88c66', text: '#b4c0d0', licht: 0.72 }
   : { oben: '#9cc3e6', unten: '#e8f1f7', wiese: '#8fae78', pfahl: '#7a5c3e', leine: '#5d564c',
-      klammer: '#c49a62', text: '#3e4e5e', licht: 1 };
+      klammer: '#c49a62', text: '#1f2a34', licht: 1 };
+// Reduced motion: the wind is still there, but as time, not as movement. The line is worked out
+// out of sight and shown as a still picture, a new one every 20 seconds, as if someone looked out
+// of the window now and then. What the wind takes is simply gone. Pulling stays live: it is your hand.
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 for (const id of ['hinweis', 'ki']) document.getElementById(id).style.color = F.text;
 
 const c = document.getElementById('c'), g = c.getContext('2d');
@@ -38,7 +49,7 @@ function groesse() {
   s = Math.max(7, Math.min(W, H) / 34);
   links = W * 0.07; rechts = W * 0.93; hoehe = H * 0.26;
 }
-addEventListener('resize', () => { groesse(); neuAufbauen(); });
+addEventListener('resize', () => { groesse(); neuAufbauen(); if (ruhig) stillbild(180); });
 groesse();
 
 // Wäschestücke als Masken. '#' ist Stoff, '.' ist Luft. Geklammert wird an der obersten Reihe.
@@ -136,8 +147,10 @@ function aufhaengen(mitteX) {
   if (haengend.length > 7) loslassen(haengend[0]);
 }
 
+let zuletztWeg = null;
 function loslassen(w) {
-  w.frei = true;
+  w.frei = true; zuletztWeg = w.st.name;
+  if (ruhig) w.weg = true; // no flight across the screen: it is gone in the next picture
   bande = bande.filter(k => !w.klammern.includes(k));
   w.klammern = [];
 }
@@ -246,6 +259,31 @@ function zeichnen() {
   }
 }
 
+// What happened, said once for screen readers.
+const status = document.getElementById('status');
+const artikel = { 'T-Shirt': 'Das', Socke: 'Die', Handtuch: 'Das', Hose: 'Die', Kissenbezug: 'Der', Geschirrtuch: 'Das', Kleid: 'Das' };
+function haengAuf(x) {
+  zuletztWeg = null;
+  aufhaengen(x);
+  const neu = waesche[waesche.length - 1].st.name, n = waesche.filter(w => !w.frei).length;
+  let satz = `${artikel[neu] || 'Das'} ${neu} hängt jetzt an der Leine. ${n === 1 ? 'Ein Stück hängt' : n + ' Stücke hängen'}.`;
+  if (zuletztWeg) satz += ` ${artikel[zuletztWeg] || 'Das'} ${zuletztWeg} hat der Wind mitgenommen.`;
+  status.textContent = satz;
+  document.getElementById('hinweis').style.opacity = 0;
+  if (ruhig) stillbild(180);
+}
+
+// Still pictures for reduced motion: run n steps in small chunks out of sight, then draw once.
+let rechnet = 0;
+function stillbild(n) {
+  const nr = ++rechnet;
+  (function stueck() {
+    if (nr !== rechnet) return; // a newer picture was asked for
+    for (let i = 0; i < 30 && n > 0; i++, n--) schritt();
+    if (n > 0) setTimeout(stueck, 0); else zeichnen();
+  })();
+}
+
 function lage(e) { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 let start = null;
 c.addEventListener('pointerdown', e => {
@@ -253,9 +291,14 @@ c.addEventListener('pointerdown', e => {
   let best = null, bd = (s * 1.6) ** 2;
   for (const w of waesche) for (const p of w.punkte) {
     const d = (p.x - m.x) ** 2 + (p.y - m.y) ** 2; if (d < bd) { bd = d; best = p; } }
-  if (best) zug = { p: best, ...m };
+  if (best) { zug = { p: best, ...m }; if (ruhig) ziehLauf(); }
   c.setPointerCapture(e.pointerId);
 });
+// with reduced motion only the pull itself moves; on release the line settles out of sight
+function ziehLauf() {
+  if (!zug) { stillbild(120); return; }
+  schritt(); zeichnen(); requestAnimationFrame(ziehLauf);
+}
 c.addEventListener('pointermove', e => {
   if (!start) return;
   const m = lage(e);
@@ -263,15 +306,40 @@ c.addEventListener('pointermove', e => {
   if (zug) { zug.x = m.x; zug.y = m.y; }
 });
 c.addEventListener('pointerup', e => {
-  if (start && !start.bewegt && !zug) aufhaengen(start.x);
+  if (start && !start.bewegt && !zug) haengAuf(start.x);
   start = null; zug = null;
   document.getElementById('hinweis').style.opacity = 0;
+});
+
+// Keyboard: Enter or Space hangs the next piece at the next free-ish place along the line,
+// the arrow keys give the newest piece a tug at its lowest corner.
+let tastenPlatz = 0;
+c.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    tastenPlatz = (tastenPlatz + 0.618) % 1;
+    haengAuf(links + (rechts - links) * (0.12 + 0.76 * tastenPlatz));
+    return;
+  }
+  const r = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!r) return;
+  e.preventDefault();
+  const w = [...waesche].reverse().find(w => !w.frei);
+  if (!w) return;
+  const p = w.punkte.reduce((a, b) => (b.y > a.y ? b : a));
+  // Verlet: velocity is the gap to the last position, so a tug moves the last position back
+  p.ax -= r[0] * s * 0.5; p.ay -= r[1] * s * 0.5;
+  document.getElementById('hinweis').style.opacity = 0;
+  if (ruhig) stillbild(25);
 });
 
 neuAufbauen();
 // Ein paar Sekunden vorrechnen, damit alles schon hängt, wenn man hinsieht.
 for (let i = 0; i < 180; i++) schritt();
-(function lauf() { schritt(); zeichnen(); requestAnimationFrame(lauf); })();
+if (ruhig) {
+  zeichnen();
+  setInterval(() => { if (!zug) stillbild(300); }, 20000);
+} else (function lauf() { schritt(); zeichnen(); requestAnimationFrame(lauf); })();
 </script>
 </body>
 </html>

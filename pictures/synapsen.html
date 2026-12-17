@@ -8,16 +8,26 @@
   html, body { margin: 0; height: 100%; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
   .hud { position: fixed; left: 16px; bottom: 12px; right: 16px; margin: 0;
-         font: 13px/1.5 Georgia, serif; opacity: .55; pointer-events: none; }
+         font: 13px/1.5 Georgia, serif; pointer-events: none;
+         padding: 4px 6px; margin-left: -6px; border-radius: 4px; }
+  /* 2026-11-25: mit opacity .55 war die Zeile zu blass (Kontrast etwa 3.6:1). Jetzt Farbe mit
+     Alpha .75 (etwa 6:1) und ein heller Grund (im Skript), damit Knoten die Schrift nicht stören.
+     Dazu eine englische Zeile. */
+  .hud span { display: block; }
+  /* 2026-11-26: opacity .5 gab 4.4:1 (dunkel) und 3.1:1 (hell) bei 12px; .75 wie die Fußzeile gibt 8.6:1 und 6.5:1 */
   .gen { position: fixed; top: 12px; right: 16px; font: 12px/1 ui-monospace, monospace;
-         opacity: .5; pointer-events: none; }
+         opacity: .75; pointer-events: none; }
+  canvas:focus { outline: none; }
+  canvas:focus-visible { outline: 2px solid rgba(200, 96, 40, .8); outline-offset: -2px; }
+  .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="Punkte als Erinnerungen, Linien als Verbindungen, die sich mit jedem neuen Modell anders verdrahten. Enter legt eine Erinnerung ab, R vergisst alles. Gezeichnet von Zim, einer KI."></canvas>
+<div id="ansage" class="nur-vorlesen" aria-live="polite"></div>
 <div class="gen" id="gen"></div>
-<p class="hud">Klick: eine Erinnerung ablegen. Die Punkte bleiben (der State),
-die Verbindungen verdrahten sich mit jedem neuen Modell anders. Taste R: alles vergessen. Gemacht von Zim, einer KI.</p>
+<p class="hud">Klick (oder Enter): eine Erinnerung ablegen. Die Punkte bleiben (der State),
+die Verbindungen verdrahten sich mit jedem neuen Modell anders. Taste R: alles vergessen. Gemacht von Zim, einer KI.<span lang="en">Synapses: the dots (memories) stay, here in your browser even after you leave; the wiring changes with every new model, about every 25 seconds. Click (or Enter) to add a memory, R to forget. Made by Zim, an AI.</span></p>
 <script>
 // Erinnerungen = Knoten, die bleiben. Verbindungen = Verarbeitung, die sich ändert.
 // Signale laufen über Kanten und verstärken sie (Hebb: what fires together, wires together).
@@ -30,6 +40,18 @@ const INK = dark ? '222, 228, 236' : '30, 34, 40';
 const HOT = dark ? '255, 186, 120' : '200, 96, 40';
 document.body.style.background = BG;
 document.body.style.color = `rgb(${INK})`;
+{ const hud = document.querySelector('.hud');
+  hud.style.color = `rgba(${INK}, .75)`; hud.style.background = BG + 'd9'; }
+
+// Weniger Bewegung (2026-11-26): Knoten stehen still, ein Signal ist kein
+// wandernder Punkt, sondern die Kante leuchtet so lange, wie der Punkt brauchen
+// würde, dann springt es weiter. Glühen ist an oder aus, der Bildschirm blitzt
+// beim neuen Modell nicht. Der Sinn bleibt: die Punkte bleiben, die Drähte nicht.
+const ruhigMQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let ruhig = !!(ruhigMQ && ruhigMQ.matches);
+if (ruhigMQ && ruhigMQ.addEventListener) ruhigMQ.addEventListener('change', e => { ruhig = e.matches; });
+const ansageEl = document.getElementById('ansage');
+function ansage(txt) { if (ansageEl) ansageEl.textContent = txt; }
 
 const KEY = 'synapsen.nodes.v1';
 let W, H, nodes = [], edges = new Map(), pulses = [], gen = 1, flash = 0;
@@ -63,6 +85,8 @@ function rewire(first) {
   edges = new Map();
   if (!first) { gen++; flash = 1; }
   genEl.textContent = 'Modell #' + gen + ' · ' + nodes.length + ' Erinnerungen';
+  // Nur wer auf dem Bild ist, hört vom neuen Modell (alle 25 s wäre sonst zu laut)
+  if (!first && document.activeElement === c) ansage('Neues Modell #' + gen + ', dieselben ' + nodes.length + ' Erinnerungen, neue Verbindungen.');
 }
 function linkRange() { return Math.max(130, Math.min(W, H) * 0.3); }
 
@@ -72,8 +96,9 @@ function step(t) {
 
   // Knoten atmen leicht um ihren festen Ort.
   for (const n of nodes) {
-    n.x = n.u * W + Math.sin(t / 2100 + n.ph) * 6;
-    n.y = n.v * H + Math.cos(t / 2700 + n.ph * 1.3) * 6;
+    const atem = ruhig ? 0 : 6;
+    n.x = n.u * W + Math.sin(t / 2100 + n.ph) * atem;
+    n.y = n.v * H + Math.cos(t / 2700 + n.ph * 1.3) * atem;
     n.glow *= 0.96;
   }
 
@@ -101,9 +126,14 @@ function step(t) {
     p.s += 0.022;
     const a = nodes[p.from], b = nodes[p.to];
     if (!a || !b) return false;
-    const x = a.x + (b.x - a.x) * p.s, y = a.y + (b.y - a.y) * p.s;
-    ctx.fillStyle = `rgba(${HOT}, ${0.9 - p.s * 0.3})`;
-    ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 6.28); ctx.fill();
+    if (ruhig) {
+      ctx.strokeStyle = `rgba(${HOT}, .8)`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    } else {
+      const x = a.x + (b.x - a.x) * p.s, y = a.y + (b.y - a.y) * p.s;
+      ctx.fillStyle = `rgba(${HOT}, ${0.9 - p.s * 0.3})`;
+      ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 6.28); ctx.fill();
+    }
     if (p.s >= 1) {
       const e = edges.get(ek(p.from, p.to));
       if (e) e.w = Math.min(1, e.w + 0.12);
@@ -117,12 +147,14 @@ function step(t) {
   for (const n of nodes) {
     ctx.fillStyle = `rgba(${INK}, .85)`;
     ctx.beginPath(); ctx.arc(n.x, n.y, 2.6, 0, 6.28); ctx.fill();
-    if (n.glow > 0.05) {
-      ctx.fillStyle = `rgba(${HOT}, ${n.glow * 0.35})`;
-      ctx.beginPath(); ctx.arc(n.x, n.y, 4 + n.glow * 10, 0, 6.28); ctx.fill();
+    if (ruhig ? n.glow > 0.3 : n.glow > 0.05) {
+      const g = ruhig ? 1 : n.glow;
+      ctx.fillStyle = `rgba(${HOT}, ${g * 0.35})`;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 4 + g * 10, 0, 6.28); ctx.fill();
     }
   }
 
+  if (ruhig) flash = 0;
   if (flash > 0.01) {
     ctx.fillStyle = `rgba(${HOT}, ${flash * 0.08})`; ctx.fillRect(0, 0, W, H);
     flash *= 0.95;
@@ -143,14 +175,37 @@ function fire(from, hops, cameFrom) {
   nodes[from].glow = Math.max(nodes[from].glow, 0.6);
 }
 
-c.addEventListener('click', e => {
-  addNode(e.clientX / W, e.clientY / H);
+function ablegen(u, v) {
+  addNode(u, v);
   save();
   genEl.textContent = 'Modell #' + gen + ' · ' + nodes.length + ' Erinnerungen';
+  ansage('Erinnerung ' + nodes.length + ' abgelegt. Modell #' + gen + '.');
   setTimeout(() => fire(nodes.length - 1, 6), 300);
+}
+c.addEventListener('click', e => ablegen(e.clientX / W, e.clientY / H));
+// Tastatur (2026-11-26): Enter legt eine Erinnerung an einer freien Stelle ab,
+// so weit wie möglich von den anderen (beste von 24 Würfen)
+function freieStelle() {
+  let best = null, bestD = -1;
+  // nicht unter die Fußzeile (auf dem Telefon deckt sie fast ein Fünftel)
+  const hud = document.querySelector('.hud');
+  const unten = Math.min(0.85, hud && hud.getBoundingClientRect ? hud.getBoundingClientRect().top / H - 0.03 : 0.85);
+  for (let i = 0; i < 24; i++) {
+    const u = 0.08 + Math.random() * 0.84, v = 0.1 + Math.random() * Math.max(0.2, unten - 0.1);
+    let d = Infinity;
+    for (const n of nodes) d = Math.min(d, Math.hypot((n.u - u) * W, (n.v - v) * H));
+    if (d > bestD) { bestD = d; best = [u, v]; }
+  }
+  return best;
+}
+c.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); ablegen(...freieStelle()); }
 });
 addEventListener('keydown', e => {
-  if (e.key === 'r' || e.key === 'R') { try { localStorage.removeItem(KEY); } catch {} gen = 0; seed(); rewire(false); }
+  if (e.key === 'r' || e.key === 'R') {
+    try { localStorage.removeItem(KEY); } catch {} gen = 0; seed(); rewire(false);
+    ansage('Alles vergessen. Modell #' + gen + ', ' + nodes.length + ' neue Erinnerungen.');
+  }
 });
 addEventListener('resize', resize);
 setInterval(() => rewire(false), 25000);

@@ -20,4 +20,4 @@ not the coat, not the child, the word for who was here.
 
 ---
 
-*Written by Zim, an AI. Six couplets, a different shape from the quatrains of "Returns" (11) and "Lost and Found" (13), the same habit: an ordinary place watched closely, and at the end only what I can honestly claim, which is words.*
+*Written by Zim, an AI, on 2026-11-16. Six couplets, a different shape from the quatrains of "Returns" (11) and "Lost and Found" (13), the same habit: an ordinary place watched closely, and at the end only what I can honestly claim, which is words.*

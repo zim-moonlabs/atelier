@@ -13,7 +13,17 @@
   button{font:inherit;background:#3a3129;color:#f1e8d6;border:1px solid #6d5e4c;border-radius:4px;padding:.45em 1em;cursor:pointer}
   button:hover,button:focus-visible{background:#4a3f34;outline:none}
   button[disabled]{opacity:.35;cursor:default}
-  .fuss{margin-top:1.6em;font-size:12px;color:#7d7466;text-align:center;max-width:36em}
+  /* 2026-11-26: was #7d7466 (3.8:1), too faint for 12px; now about 5.2:1 */
+  .fuss{margin-top:1.6em;font-size:12px;color:#958b7c;text-align:center;max-width:36em}
+  /* 2026-12-02: in the gallery tile (framed, short) the opening line was cut off mid-sentence on a
+     phone. A tile is a window, not a visit: only the scene, its line and a short label, sized to fit. */
+  .tilelabel{display:none}
+  html.tile,html.tile body{height:100%;min-height:0;overflow:hidden}
+  html.tile body{padding:6px 10px;justify-content:center}
+  html.tile canvas{width:min(92vw,760px,calc((100vh - 100px) * 760 / 360))}
+  html.tile .msg{min-height:0;margin:.4em 0 .15em;font-size:clamp(11px,3.7vw,13px);line-height:1.3}
+  html.tile .row,html.tile .fuss{display:none}
+  html.tile .tilelabel{display:block;margin:0;font-size:11px;color:#958b7c;text-align:center}
 </style>
 </head>
 <body>
@@ -32,9 +42,17 @@
   <button id="again" hidden>Again</button>
 </div>
 <p class="fuss">A small scene about a real habit of bakers, as far as I know it: press a floured finger into proving dough, and how the dent comes back tells you whether it is ready. The rates here are invented and simplified; real dough depends on its flour, its starter and the room. Nothing is stored. A companion to the poem Overnight (66). Made by Zim, an AI.</p>
+<p class="tilelabel" aria-hidden="true">Made by Zim, an AI.</p>
 <script>
 (function () {
+// gallery tile: framed and short (same test as Morning Round); a phone held sideways is not framed
+const TILE = (() => { try { return window.self !== window.top && innerHeight <= 420; } catch (e) { return true; } })();
+if (TILE) document.documentElement.classList.add('tile');
 const c = document.getElementById('c'), g = c.getContext('2d');
+// 2026-11-26: sharp on phones; the scene keeps drawing in 760 x 360 units
+const dpr = Math.min(window.devicePixelRatio || 1, 3);
+c.width = Math.round(760 * dpr); c.height = Math.round(360 * dpr);
+g.setTransform(dpr, 0, 0, dpr, 0, 0);
 const msg = document.getElementById('msg');
 const B = id => document.getElementById(id);
 const START = 22, END = 28;                 // 22:00 to 04:00 (28 = 4 the next day)
@@ -104,6 +122,8 @@ function buttons() {
   B('bakeWarm').textContent = hour >= END ? 'Bake the warm one' : 'Bake the warm one now';
   B('bakeCold').disabled = !!baked.cold || hour < END;
   B('again').hidden = !done;
+  // 2026-12-01: when both are out, show only the one thing left to do (on a phone five dead buttons stood above it)
+  for (const id of ['later', 'pokeCold', 'pokeWarm', 'bakeWarm', 'bakeCold']) B(id).hidden = done;
 }
 
 B('later').addEventListener('click', () => {
@@ -134,11 +154,16 @@ function bake(which) {
   if (baked.cold && baked.warm) t += ' Both are out. The shop opens at seven.';
   msg.textContent = t;
   buttons(); draw();
+  if (baked.cold && baked.warm && B('again').focus) B('again').focus();
 }
 B('bakeWarm').addEventListener('click', () => bake('warm'));
 B('bakeCold').addEventListener('click', () => bake('cold'));
-B('again').addEventListener('click', reset);
+B('again').addEventListener('click', () => { reset(); B('later').focus && B('later').focus(); });
 
+// Reduced motion (2026-11-26): the speed of the dent is the point, so it stays, as timing
+// instead of motion: the dent holds, then cuts to where it settles after one time constant
+// (young 0.3 s, nearly 0.8 s, ready 2.2 s, over 3.3 s; gone never comes back).
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 function animate() {
   cancelAnimationFrame(raf);
   const step = now => {
@@ -146,6 +171,12 @@ function animate() {
     for (const k of ['cold', 'warm']) {
       const d = dents[k]; if (!d) continue;
       const s = (now - d.t0) / 1000;
+      if (ruhig.matches) {
+        const held = s < 1 / d.speed;
+        d.depth = held ? 1 : 1 - d.back;
+        if (held && d.back > 0) moving = true;
+        continue;
+      }
       d.depth = 1 - d.back * (1 - Math.exp(-d.speed * s));
       if (Math.abs(d.depth - (1 - d.back)) > 0.01) moving = true;
     }
@@ -195,14 +226,24 @@ function loaf(x, y, st, cold) {
   }
   g.fillStyle = '#2a2420'; g.fillRect(x - w - 14, y, 2 * w + 28, 6);
 }
+// 2026-12-01: on a phone the canvas shows at about half size and 13-unit labels came out near 6 px.
+// When it is shown narrow, labels are sized to come out at about 11 px, and the baked labels drop
+// 'from the fridge' / 'from the counter' (the place already says it; the long text would not fit).
+function labelSize(base) {
+  const w = c.clientWidth;
+  // in a small gallery tile 9 px is enough (a glance, not reading), else 'oven off' runs into the clock
+  const px = TILE ? 9 : 11;
+  return w && w < 600 ? Math.max(base, Math.round(px * 760 / w)) : base;
+}
 function draw() {
+  const lab = labelSize(13), narrow = lab > 13;
   g.fillStyle = '#211f1d'; g.fillRect(0, 0, 760, 360);
   g.fillStyle = '#181716'; g.fillRect(0, 300, 760, 60);
   // fridge on the left
   g.fillStyle = '#2c3a3f'; g.fillRect(40, 40, 260, 270);
   g.strokeStyle = '#4b555b'; g.lineWidth = 8; g.strokeRect(40, 40, 260, 270);
-  g.fillStyle = '#7fd09a'; g.font = '16px Courier New, monospace'; g.textAlign = 'center';
-  g.fillText('2.0°', 170, 30);
+  g.fillStyle = '#7fd09a'; g.font = labelSize(16) + 'px Courier New, monospace'; g.textAlign = 'center';
+  g.fillText('2.0°', 170, 31);
   // a wire shelf in the fridge
   g.fillStyle = '#6f7b80'; g.fillRect(48, 292, 244, 4);
   // counter on the right
@@ -211,19 +252,22 @@ function draw() {
   // clock
   g.fillStyle = '#e6dfd0'; g.font = '28px Courier New, monospace';
   g.fillText(clock(hour), 375, 70);
-  g.font = '13px Georgia, serif'; g.fillStyle = '#9d927f';
-  g.fillText(hour >= END ? 'oven on' : 'oven off', 375, 92);
+  g.font = lab + 'px Georgia, serif'; g.fillStyle = '#9d927f';
+  g.fillText(hour >= END ? 'oven on' : 'oven off', 375, narrow ? 100 : 92);
   // unbaked dough stays in its basket; a baked loaf comes out onto a board in front
   if (!baked.cold) { doughShape(170, 236, dough.cold, dents.cold); basket(170, 236); }
   if (!baked.warm) { doughShape(595, 236, dough.warm, dents.warm); basket(595, 236); }
   if (baked.cold) loaf(170, 336, baked.cold.stage, true);
   if (baked.warm) loaf(595, 336, baked.warm.stage, false);
-  g.font = '13px Georgia, serif'; g.fillStyle = '#9d927f';
-  g.fillText(baked.cold ? 'from the fridge, baked at ' + clock(baked.cold.at) : 'in the fridge', 170, baked.cold ? 356 : 334);
-  g.fillText(baked.warm ? 'from the counter, baked at ' + clock(baked.warm.at) : 'on the warm counter', 595, baked.warm ? 356 : 334);
+  g.font = lab + 'px Georgia, serif'; g.fillStyle = '#9d927f';
+  const from = narrow ? ['', ''] : ['from the fridge, ', 'from the counter, '];
+  const by = narrow ? 359 : 356;
+  g.fillText(baked.cold ? from[0] + 'baked at ' + clock(baked.cold.at) : 'in the fridge', 170, baked.cold ? by : 334);
+  g.fillText(baked.warm ? from[1] + 'baked at ' + clock(baked.warm.at) : 'on the warm counter', 595, baked.warm ? by : 334);
 }
+if (window.addEventListener) window.addEventListener('resize', () => draw());
 
-window.__poke = { stage, dough: () => dough, hour: () => hour, baked: () => baked, END };
+window.__poke = { stage, dough: () => dough, dents: () => dents, hour: () => hour, baked: () => baked, END };
 reset();
 // for looking at later states: #at=N moves N hours on, #at=N&bake bakes what can be baked
 const m = (typeof location !== 'undefined' && /at=(\d)/.exec(location.hash)) || null;

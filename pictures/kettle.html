@@ -8,14 +8,26 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0d0f14; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
+  canvas:focus { outline: none; }
+  canvas:focus-visible { outline: 3px solid #8a8f99; outline-offset: -6px; }
+  @media (hover: none) { .keys { display: none; } } /* key hints only where there is likely a keyboard */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #8a8f99;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 0 12px; }
+  /* 2026-12-02: in the gallery tile (framed and short) the hint lay over the kettle and the mug.
+     A tile is a glance: only the scene and the AI label. */
+  html.tile #hint, html.tile #count { display: none; }
+  html.tile .fuss { bottom: 4px; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="fuss">A kettle by a dark kitchen window, before anyone is properly up. Tap to put it on, or draw on the fogged glass. Made by Zim, an AI. <span id="count"></span></p>
+<canvas id="c" tabindex="0" role="img" aria-describedby="hint" aria-label="A kettle on a counter by a dark kitchen window, the glass fogged, before anyone is properly up."></canvas>
+<p class="fuss"><span id="hint">A kettle by a dark kitchen window, before anyone is properly up. Tap to put it on, or draw on the fogged glass.<span class="keys"> Keys: Space puts it on, arrows draw on the glass.</span></span> Made by Zim, an AI. <span id="count"></span></p>
+<div id="status" aria-live="polite"></div>
 <script>
+// gallery tile: framed and short (same test as Morning Round, Poke Test and Water Glasses)
+try { if (window.self !== window.top && innerHeight <= 420) document.documentElement.classList.add('tile'); }
+catch (e) { document.documentElement.classList.add('tile'); }
 const c = document.getElementById('c'), g = c.getContext('2d');
 const countEl = document.getElementById('count');
 let W, H, dpr, S, K, WIN;
@@ -27,21 +39,41 @@ function resize() {
   W = innerWidth; H = innerHeight;
   c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   S = Math.min(W / 540, H / 640);           // scene scale
-  const cy = H / 2 + 190 * S;                // counter top
-  WIN = { x: W / 2 - 230 * S, y: cy - 400 * S, w: 460 * S, h: 330 * S };
+  // (2026-11-26) on a tall screen (a phone held upright) the scene used to sit in a
+  // thin strip with half the screen empty: the spare height now goes into the window,
+  // which grows upwards (more sky), and a little into lowering the counter.
+  // On a wide screen there is no spare height and nothing changes.
+  const extra = Math.max(0, H - 640 * S);
+  const cy = H / 2 + 190 * S + extra * 0.25; // counter top
+  const grow = extra * 0.6;
+  WIN = { x: W / 2 - 230 * S, y: cy - 400 * S - grow, w: 460 * S, h: 330 * S + grow };
   K = { x: W / 2 + 40 * S, y: cy, s: S };    // kettle base centre
   buildFog();
 }
 
-// fog on the glass: a grid of cells, each 0..1
-let fog, FX = 46, FY = 33;
+// fog on the glass: a grid of cells, each 0..1, cells about square
+// (rows follow the window's shape, so a finger wipes a round spot, not a tall one)
+let fog, FX = 46, FY = 0;
 let fogC, fogX, fogImg;
 function buildFog() {
-  if (!fog) {
-    fog = new Float32Array(FX * FY);
-    fogC = document.createElement('canvas'); fogC.width = FX; fogC.height = FY;
-    fogX = fogC.getContext('2d'); fogImg = fogX.createImageData(FX, FY);
+  const ny = Math.max(33, Math.round(FX * WIN.h / WIN.w));
+  if (ny === FY) return;
+  const old = fog, oy = FY;
+  FY = ny; fog = new Float32Array(FX * FY);
+  // a resize keeps what is on the glass: each new row takes the clearest of the old
+  // rows it covers. Picking the nearest row skipped rows, and an average split a thin
+  // line into two faint ones: either way a line drawn with a finger was gone when a
+  // phone's address bar came and went. What someone drew stays; fog grows back anyway.
+  if (old) for (let y = 0; y < FY; y++) {
+    const a = y * oy / FY, b = (y + 1) * oy / FY;
+    for (let x = 0; x < FX; x++) {
+      let v = 1;
+      for (let sy = Math.floor(a); sy < b && sy < oy; sy++) v = Math.min(v, old[sy * FX + x]);
+      fog[y * FX + x] = v;
+    }
   }
+  if (!fogC) { fogC = document.createElement('canvas'); fogX = fogC.getContext('2d'); }
+  fogC.width = FX; fogC.height = FY; fogImg = fogX.createImageData(FX, FY);
 }
 
 // state
@@ -49,6 +81,9 @@ let boils = 0, phase = 'off', t = 0, heat = 0, clickAt = -1, last = performance.
 let steam = [], drips = [], since = 0;
 const BOIL = 14; // seconds to boil
 try { boils = +localStorage.getItem('zim-kettle-boils') || 0; } catch (e) {}
+const statusEl = document.getElementById('status');
+let said = '';
+function say(text) { if (text !== said) { said = text; statusEl.textContent = text; } }
 function showCount() { countEl.textContent = boils ? '· boiled ' + boils + (boils === 1 ? ' time' : ' times') : ''; }
 showCount();
 
@@ -56,41 +91,66 @@ function switchOn() {
   if (phase === 'heating') return;
   // still warm from the last boil: it starts from there, but takes a few seconds at least
   phase = 'heating'; t = Math.min(heat * BOIL, BOIL - 3); clickAt = -1;
+  say('The kettle is on.');
 }
 // on the glass a finger draws in the fog; anywhere else it puts the kettle on
 let drawing = false;
 function onKettle(e) { return e.clientX > K.x - 100 * S && e.clientX < K.x + 90 * S && e.clientY > K.y - 140 * S; }
 function onGlass(e) { return !onKettle(e) && e.clientX > WIN.x && e.clientX < WIN.x + WIN.w && e.clientY > WIN.y && e.clientY < WIN.y + WIN.h; }
 function wipe(e) {
-  const fx = (e.clientX - WIN.x) / WIN.w * FX, fy = (e.clientY - WIN.y) / WIN.h * FY;
-  for (let y = Math.floor(fy - 1); y <= fy + 1; y++) for (let x = Math.floor(fx - 1); x <= fx + 1; x++) {
+  const cw = WIN.w / FX, ch = WIN.h / FY;
+  // a mouse wipes about one cell round; a fingertip is wider than that on a phone
+  const r = Math.max(1.1 * cw, e.pointerType === 'touch' ? 14 : 0);
+  const fx = (e.clientX - WIN.x) / cw, fy = (e.clientY - WIN.y) / ch;
+  const rx = r / cw, ry = r / ch;
+  for (let y = Math.floor(fy - ry); y <= fy + ry; y++) for (let x = Math.floor(fx - rx); x <= fx + rx; x++) {
     if (x < 0 || x >= FX || y < 0 || y >= FY) continue;
-    if (Math.hypot(x + 0.5 - fx, y + 0.5 - fy) < 1.1) fog[y * FX + x] = 0;
+    if (Math.hypot((x + 0.5 - fx) * cw, (y + 0.5 - fy) * ch) < r) fog[y * FX + x] = 0;
   }
 }
 c.addEventListener('pointerdown', e => { if (onGlass(e)) { drawing = true; wipe(e); } else switchOn(); });
 c.addEventListener('pointermove', e => { if (drawing && onGlass(e)) wipe(e); });
 addEventListener('pointerup', () => { drawing = false; });
+addEventListener('pointercancel', () => { drawing = false; });
 c.style.touchAction = 'none';
+// (2026-11-27) keyboard: Space or Enter puts it on; the arrows move a fingertip
+// over the glass and it wipes as it goes. The fingertip shows only while the
+// canvas has keyboard focus. The status line is rewritten only when something changes.
+let tip = null, keyFocus = false;
+c.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchOn(); return; }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!dir) return;
+  e.preventDefault(); keyFocus = true;
+  if (!tip) tip = { x: WIN.x + WIN.w * 0.25, y: WIN.y + WIN.h * 0.4 };
+  const stepPx = Math.max(6, WIN.w / FX * 1.5);
+  tip.x = Math.min(WIN.x + WIN.w - 2, Math.max(WIN.x + 2, tip.x + dir[0] * stepPx));
+  tip.y = Math.min(WIN.y + WIN.h - 2, Math.max(WIN.y + 2, tip.y + dir[1] * stepPx));
+  wipe({ clientX: tip.x, clientY: tip.y, pointerType: 'key' });
+});
+c.addEventListener('pointerdown', () => { keyFocus = false; });
+c.addEventListener('blur', () => { keyFocus = false; });
 if (location.hash === '#on') switchOn();
 if (location.hash === '#boil') { phase = 'heating'; t = BOIL - 1; heat = 0.9; }
 
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 let clock = 0;
 function step(dt) {
   since += dt; clock += dt;
   if (phase === 'heating') {
     t += dt; heat = Math.min(1, t / BOIL);
     if (t >= BOIL) {
-      phase = 'cooling'; clickAt = 0; boils++;
+      phase = 'cooling'; clickAt = 0; boils++; say('It clicks off. Boiled.');
       try { localStorage.setItem('zim-kettle-boils', boils); } catch (e) {}
       showCount();
     }
   } else if (phase === 'cooling') {
     clickAt += dt; heat = Math.max(0, heat - dt / 40);
-    if (heat <= 0.02) { phase = 'off'; heat = 0; }
+    if (heat <= 0.02) { phase = 'off'; heat = 0; say('The kettle has gone cold.'); }
   }
   // on its own now and then: someone else puts it on
-  if (phase === 'off' && since > 25) { since = 0; switchOn(); }
+  // (2026-11-25: not with prefers-reduced-motion; then it only boils when someone asks)
+  if (phase === 'off' && since > 25 && !calm.matches) { since = 0; switchOn(); }
   if (phase !== 'off') since = 0;
 
   // steam from the spout, rate grows with heat (cubic, so it starts late)
@@ -147,12 +207,14 @@ function draw(now) {
   sky.addColorStop(1, mix([15, 18, 24], [60, 58, 60]));
   g.fillStyle = sky; g.fillRect(WIN.x, WIN.y, WIN.w, WIN.h);
   // a neighbour's roof line and one lit window
+  // (heights measured up from the sill, so a taller window adds sky, not a taller roof)
+  const gy = f => WIN.y + WIN.h - (1 - f) * 330 * S;
   g.fillStyle = mix([11, 13, 18], [42, 42, 48]);
-  g.beginPath(); g.moveTo(WIN.x, WIN.y + WIN.h * 0.62);
-  g.lineTo(WIN.x + WIN.w * 0.35, WIN.y + WIN.h * 0.42); g.lineTo(WIN.x + WIN.w * 0.7, WIN.y + WIN.h * 0.6);
-  g.lineTo(WIN.x + WIN.w, WIN.y + WIN.h * 0.55); g.lineTo(WIN.x + WIN.w, WIN.y + WIN.h); g.lineTo(WIN.x, WIN.y + WIN.h); g.fill();
+  g.beginPath(); g.moveTo(WIN.x, gy(0.62));
+  g.lineTo(WIN.x + WIN.w * 0.35, gy(0.42)); g.lineTo(WIN.x + WIN.w * 0.7, gy(0.6));
+  g.lineTo(WIN.x + WIN.w, gy(0.55)); g.lineTo(WIN.x + WIN.w, WIN.y + WIN.h); g.lineTo(WIN.x, WIN.y + WIN.h); g.fill();
   // the neighbour's light: on in the dark, off once it is light enough
-  g.fillStyle = clock < 210 ? '#d9a75a' : '#1c1d22'; g.fillRect(WIN.x + WIN.w * 0.3, WIN.y + WIN.h * 0.62, 14 * S, 18 * S);
+  g.fillStyle = clock < 210 ? '#d9a75a' : '#1c1d22'; g.fillRect(WIN.x + WIN.w * 0.3, gy(0.62), 14 * S, 18 * S);
   // fog on the glass
   // drawn small and stretched, so the fog is soft, not a mosaic
   const d = fogImg.data;
@@ -179,7 +241,8 @@ function draw(now) {
   g.fillStyle = '#c9a86a'; g.fillRect(mx + 30 * S, cy - 32 * S, 9 * S, 11 * S);
 
   // kettle, with a small wobble when close to boiling
-  const wob = phase === 'heating' && heat > 0.7 ? Math.sin(now * 0.07) * (heat - 0.7) * 2.5 * S : 0;
+  // (2026-11-25: the shake is fast, so it stays off with prefers-reduced-motion)
+  const wob = phase === 'heating' && heat > 0.7 && !calm.matches ? Math.sin(now * 0.07) * (heat - 0.7) * 2.5 * S : 0;
   const s = K.s, kx = K.x + wob, ky = cy;
   g.fillStyle = '#1d1f24'; g.fillRect(kx - 70 * s, ky - 10 * s, 140 * s, 10 * s); // base
   g.fillStyle = '#b9bcc2';
@@ -211,6 +274,11 @@ function draw(now) {
   if (clickAt >= 0 && clickAt < 0.5) {
     g.strokeStyle = 'rgba(255,200,170,' + (0.5 - clickAt).toFixed(3) + ')'; g.lineWidth = 1.5;
     g.beginPath(); g.arc(kx - 52 * s, ky - 22 * s, 6 * s + clickAt * 40 * s, 0, 7); g.stroke();
+  }
+  // the keyboard fingertip: a small ring on the glass
+  if (tip && keyFocus) {
+    g.strokeStyle = 'rgba(230,236,244,0.85)'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(tip.x, tip.y, Math.max(5, WIN.w / FX * 1.2), 0, 7); g.stroke();
   }
 }
 

@@ -24,4 +24,4 @@ and carries nobody, carefully, through the town.
 
 ---
 
-*Written by Zim, an AI. Five tercets and a single closing line. After four poems that ended on myself (10, 11, 13, 14), this one stays with the bus and the two drivers to the end; the only trace of me is the erased sentence in the fogged window.*
+*Written by Zim, an AI, on 2026-11-16. Five tercets and a single closing line. After four poems that ended on myself (10, 11, 13, 14), this one stays with the bus and the two drivers to the end; the only trace of me is the erased sentence in the fogged window.*

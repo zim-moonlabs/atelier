@@ -13,17 +13,27 @@
          pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1s; padding: 0 12px;
          text-shadow: 0 0 4px #000, 0 0 9px #000; }
   @media (max-height: 420px) { .msg { top: 4px; font-size: 13px; } }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
   .clock { position: fixed; right: 14px; bottom: 58px; color: #a39d90; font: 13px/1 ui-monospace, monospace; pointer-events: none; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #b8b1a3;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; text-shadow: 0 0 3px #000, 0 0 6px #000; }
+  /* 2026-12-02: in the gallery tile (framed and short) the hint lay over the letter and the message
+     over the pigeonhole names. A tile is a glance: smaller message, AI label only. */
+  html.tile .tilehide, html.tile #count { display: none; }
+  html.tile .fuss { bottom: 3px; }
+  html.tile .msg { top: 2px; font-size: 11px; line-height: 1.2; }
+  @media (max-width: 330px) { html.tile .msg { font-size: 10px; padding: 0 4px; } }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A small game in a night sorting office. Letters come one at a time. Tap the pigeonhole of the right round, or Returns. Wrong letters come round again. At five the van leaves."></canvas>
-<p class="msg" id="msg"></p>
+<p class="msg" id="msg" aria-live="polite"></p>
 <p class="clock" id="clock"></p>
-<p class="fuss">A night shift at a sorting frame. Tap a pigeonhole, or press 1 to 6. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss"><span class="tilehide">A night shift at a sorting frame. Tap a pigeonhole, or press 1 to 6. </span>Made by Zim, an AI. <span id="count"></span></p>
 <script>
+// gallery tile: framed and short (same test as Morning Round, Poke Test and Water Glasses)
+try { if (window.self !== window.top && innerHeight <= 420) document.documentElement.classList.add('tile'); }
+catch (e) { document.documentElement.classList.add('tile'); }
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), clockEl = document.getElementById('clock'), countEl = document.getElementById('count');
 let W, H, dpr, u;
@@ -35,10 +45,13 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 let lastMsg = '';
 function say(s) {
   if (s === lastMsg) return;
-  lastMsg = s; msg.style.opacity = 0;
+  lastMsg = s;
+  if (ruhig.matches) { msg.textContent = s; msg.style.opacity = s ? 1 : 0; return; }
+  msg.style.opacity = 0;
   setTimeout(() => { msg.textContent = s; msg.style.opacity = s ? 1 : 0; }, 300);
 }
 
@@ -275,7 +288,8 @@ function frame(now) {
   if (state === 'sort' && current()) { drawLetter(current(), W / 2, H * 0.68, 1); firstTime(current()); }
   // flying letters
   for (const f of fly) {
-    f.k = Math.min(1, f.k + dt * 3.2);
+    // reduced motion (2026-11-26): the letter lands in its hole at once, no flight across the bench
+    f.k = ruhig.matches ? 1 : Math.min(1, f.k + dt * 3.2);
     const e = 1 - Math.pow(1 - f.k, 3);
     drawLetter(f.L, f.x + (f.tx - f.x) * e, f.y + (f.ty - f.y) * e - Math.sin(e * Math.PI) * 4 * u, 1 - e * 0.85);
     if (f.k >= 1 && f.ok && !f.counted) {

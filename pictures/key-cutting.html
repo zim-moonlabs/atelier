@@ -14,18 +14,22 @@
            padding: 7px 14px; cursor: pointer; }
   button:hover, button:focus-visible { background: #3a342b; outline: none; border-color: #a08a60; }
   .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #cbbd9f; min-height: 1.4em; pointer-events: none; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #7a7266;
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #a39a8b;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="msg" id="msg">Copy the old key onto the blank. Hold and drag along the blade; the wheel only takes metal away.</p>
+<canvas id="c" role="img" aria-label="A key cutting counter: the old key above, a blank below, a grinding wheel over the blank."></canvas>
+<p class="msg" id="msg" role="status" aria-live="polite">Copy the old key onto the blank. Hold and drag along the blade; the wheel only takes metal away.</p>
+<p class="sr" id="say" aria-live="polite"></p>
 <div class="bar"><button id="try">Try the lock</button><button id="fresh">New blank</button></div>
-<p class="fuss">A key cutting counter. Keys: arrows move the wheel, hold space to cut. Made by Zim, an AI. <span id="count"></span></p>
+<p class="fuss">A key cutting counter. Keys: arrows move the wheel, hold space to cut, Enter says where it is. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
-const msg = document.getElementById('msg'), countEl = document.getElementById('count');
+const msg = document.getElementById('msg'), countEl = document.getElementById('count'), say = document.getElementById('say');
+// 2026-11-26: with reduced motion the wheel does not spin and filings fade where they come off, they do not fly
+const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let W, H, dpr, K; // K: geometry of the keys
 const PINS = 6, N = 240;     // pins per key, samples along the blade
 let target = [], cut = new Float32Array(N), filings = [], ptr = null, down = false, result = null;
@@ -68,8 +72,25 @@ function resize() {
   c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const len = Math.min(W * 0.62, 560), bow = Math.min(W * 0.16, 110);
   const total = len + bow, x0 = (W - total) / 2 + bow;
-  const bh = Math.max(46, Math.min(64, len * 0.12)); // blade height
-  K = { x0, len, bow, bh, cutMax: bh * 0.7, yOld: H * 0.27, yNew: H * 0.58 };
+  // The keys must fit between the message at the top (room kept for two lines, as messages change)
+  // and the buttons at the bottom. On a short screen (gallery tile, phone held sideways) the fixed
+  // fractions put the old key's label under the message and the blank under the buttons.
+  const ms = getComputedStyle(msg), fs = parseFloat(ms.fontSize) || 16;
+  const lh = parseFloat(ms.lineHeight) || fs * 1.5; // 'normal' parses as NaN
+  const top = 14 + (parseFloat(ms.marginTop) || 0) + lh * 2 + 6; // the p keeps its 1em top margin
+  const bar = document.querySelector('.bar');
+  const bottom = bar ? bar.getBoundingClientRect().top - 6 : H - 60;
+  // the label sits 0.45 bh + 22 above a key's top, the bow reaches 1.45 bh below it
+  let bh = Math.max(46, Math.min(64, len * 0.12)); // blade height
+  // when even small keys leave no room, the two labels go (the message names both keys)
+  let lab = 22;
+  const fits = b => top + (0.45 * b + lab) + 1.45 * b + 8 + (0.45 * b + lab) + 1.45 * b <= bottom;
+  while (bh > 30 && !fits(bh)) bh -= 1;
+  if (!fits(bh)) { lab = 0; while (bh > 18 && !fits(bh)) bh -= 1; }
+  const yOld = Math.max(Math.min(H * 0.27, bottom - 3.35 * bh - 8 - 2 * lab), top + 0.45 * bh + lab);
+  let yNew = Math.min(H * 0.58, bottom - 1.45 * bh);
+  if (yNew < yOld + 1.9 * bh + 8 + lab) yNew = yOld + 1.9 * bh + 8 + lab;
+  K = { x0, len, bow, bh, cutMax: bh * 0.7, yOld, yNew, labels: lab > 0 };
 }
 
 // draw one key: bow, blade with its cut top edge
@@ -96,8 +117,8 @@ function drawKey(yTop, prof, base, edge, label) {
   // the groove along the blade
   g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(x0 + 6, yTop + bh * 0.8); g.lineTo(x0 + len - bh * 0.4, yTop + bh * 0.8); g.stroke();
-  g.fillStyle = '#8a8070'; g.font = '12px system-ui, sans-serif'; g.textAlign = 'left';
-  g.fillText(label, x0 - bow, yTop + bh * 0.5 - bh * 0.95 - 10);
+  g.fillStyle = '#9a9080'; g.font = '12px system-ui, sans-serif'; g.textAlign = 'left';
+  if (K.labels) g.fillText(label, x0 - bow, yTop + bh * 0.5 - bh * 0.95 - 10);
 }
 
 function draw() {
@@ -129,7 +150,7 @@ function draw() {
     g.save(); g.translate(ptr.x, ptr.y - r);
     g.fillStyle = 'rgba(150,155,160,0.85)'; g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.fill();
     g.strokeStyle = 'rgba(40,40,45,0.9)'; g.lineWidth = 1;
-    const spin = performance.now() / (down ? 40 : 400);
+    const spin = RM ? 0 : performance.now() / (down ? 40 : 400);
     for (let k = 0; k < 18; k++) { const a = spin + k * 0.349; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.stroke(); }
     g.fillStyle = '#3a3a3e'; g.beginPath(); g.arc(0, 0, r * 0.25, 0, 6.283); g.fill();
     g.restore();
@@ -150,7 +171,7 @@ function cutAt(px, py) {
     if (d > cut[i]) { took += d - cut[i]; cut[i] = d; }
   }
   if (took > 0.002 && filings.length < 300) for (let k = 0; k < Math.min(8, 1 + took * 30); k++)
-    filings.push({ x: px + (Math.random() - 0.5) * r, y: py, vx: (Math.random() - 0.3) * 2, vy: -Math.random() * 2, a: 0.9 });
+    filings.push({ x: px + (Math.random() - 0.5) * r, y: py, vx: RM ? 0 : (Math.random() - 0.3) * 2, vy: RM ? 0 : -Math.random() * 2, a: 0.9 });
 }
 
 function verdict() {
@@ -216,7 +237,21 @@ addEventListener('keydown', e => {
   held[k] = true;
   if (k === ' ') { down = true; cutAt(ptr.x, ptr.y); }
 });
-addEventListener('keyup', e => { held[e.key] = false; if (e.key === ' ') down = false; });
+addEventListener('keyup', e => {
+  held[e.key] = false;
+  if (e.key === ' ' && down) { down = false; sayWhere(); }
+});
+// 2026-11-26: in words, for keyboard and screen reader: which cut the wheel is over, and how deep both keys are there
+function step(d) { return d < 0.07 ? 'uncut' : 'step ' + Math.max(1, Math.min(5, Math.round((d - 0.15) / 0.17) + 1)) + ' of 5'; }
+function sayWhere() {
+  if (!ptr) return;
+  const i = Math.round((ptr.x - K.x0) / K.len * (N - 1));
+  let p = 0; for (let q = 1; q < PINS; q++) if (Math.abs(pinX(q) - i) < Math.abs(pinX(p) - i)) p = q;
+  if (Math.abs(pinX(p) - i) > 14) { say.textContent = 'The wheel is between cuts.'; return; }
+  let s = 0; for (let j = pinX(p) - 3; j <= pinX(p) + 3; j++) s += cut[j];
+  say.textContent = 'Wheel at the ' + ORD[p] + ' cut. Old key: ' + step(target[p]) + '. Blank: ' + step(s / 7) + '.';
+}
+addEventListener('keydown', e => { if (e.key === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) sayWhere(); });
 function keyMove() {
   if (!ptr) return;
   const dx = (held.ArrowRight ? 1 : 0) - (held.ArrowLeft ? 1 : 0), dy = (held.ArrowDown ? 1 : 0) - (held.ArrowUp ? 1 : 0);
@@ -229,7 +264,8 @@ function keyMove() {
 function frame() {
   keyMove();
   for (let i = filings.length - 1; i >= 0; i--) {
-    const f = filings[i]; f.vy += 0.15; f.x += f.vx; f.y += f.vy; f.a -= 0.012;
+    const f = filings[i];
+    if (RM) f.a -= 0.03; else { f.vy += 0.15; f.x += f.vx; f.y += f.vy; f.a -= 0.012; }
     if (f.a <= 0 || f.y > H * 0.8) filings.splice(i, 1);
   }
   draw();

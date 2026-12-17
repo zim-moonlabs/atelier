@@ -73,6 +73,8 @@ let phase = 'loose', pt = 0, queued = false;
 let puts = 0;
 let soundOn = true, ac = null;
 let shake = 0;
+// (2026-11-25: with prefers-reduced-motion the scene does not jolt when something is put down; the sound still lands)
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 try { puts = +localStorage.getItem('zim-put-down') || 0; soundOn = localStorage.getItem('zim-put-down-sound') !== 'off'; } catch (e) {}
 function showCount() {
   countEl.textContent = puts ? '· put down ' + puts + (puts === 1 ? ' time' : ' times') : '';
@@ -575,7 +577,7 @@ function drawMotes() {
 
 function draw() {
   g.save();
-  if (shake > 0) g.translate(0, Math.sin(shake * 30) * shake * 0.8);
+  if (shake > 0 && !calm.matches) g.translate(0, Math.sin(shake * 30) * shake * 0.8);
   drawDesk();
   drawLamp();
   drawMug();

@@ -11,6 +11,7 @@
   canvas { display: block; width: 100vw; height: 100vh; }
   .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #dfe4ea; min-height: 1.4em;
          pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 12px; }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
   .clock { position: fixed; right: 14px; top: 44px; color: #9aa4b2; font: 13px/1 ui-monospace, monospace; pointer-events: none; }
   /* on a narrow screen the caption takes two or three lines, so the clock goes down to the verge */
   @media (max-width: 700px) { .clock { top: auto; bottom: 52px; } }
@@ -27,6 +28,9 @@
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), clockEl = document.getElementById('clock'), countEl = document.getElementById('count');
 let W, H, dpr, u;
+// (2026-11-26) with reduced motion the beacon glows steadily and the frost does not glitter;
+// the lorry, the salt and the fox still move, they are what happens
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; u = Math.min(W, H) / 100;
@@ -123,7 +127,7 @@ function drawLand(k) {
   // frost glitter
   for (const p of sparks) {
     const i = Math.min(N - 1, (p.x * N) | 0);
-    const a = frost[i] * (0.2 + 0.6 * p.s) * (0.6 + 0.4 * Math.sin(t * 3 + p.s * 20));
+    const a = frost[i] * (0.2 + 0.6 * p.s) * (calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 3 + p.s * 20));
     if (a < 0.03) continue;
     g.globalAlpha = a; g.fillStyle = '#f4f8ff';
     g.fillRect(p.x * W, rt + p.y * (rb - rt), 1.3, 1.3);
@@ -139,7 +143,9 @@ function drawLorry(x, t) {
   const rb = roadBot(), y = rb - 4 * u;           // wheel line on the near lane
   const L = 26 * u, Hh = 11 * u;
   // amber beacon light on hedges and road
-  const pulse = 0.5 + 0.5 * Math.sin(t * 9);
+  // about 1.4 pulses a second; at its brightest the glow lifts the dark by about 0.07 relative
+  // luminance, under the 0.1 that WCAG 2.3.1 counts as a flash
+  const pulse = calm ? 0.6 : 0.5 + 0.5 * Math.sin(t * 9);
   const gl = g.createRadialGradient(x + L * 0.85, y - Hh - 2 * u, 0, x + L * 0.85, y - Hh - 2 * u, 40 * u);
   gl.addColorStop(0, `rgba(255,170,40,${0.35 * pulse})`); gl.addColorStop(1, 'rgba(255,170,40,0)');
   g.fillStyle = gl; g.fillRect(x - 40 * u, y - 50 * u, L + 80 * u, 60 * u);

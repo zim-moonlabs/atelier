@@ -14,6 +14,15 @@
   button:hover,button:focus-visible{background:#4a3f34;outline:none}
   button[aria-pressed=true]{background:#5a4a36}
   .fuss{margin-top:1.4em;font-size:12px;color:#7d7466;text-align:center;max-width:36em}
+  /* short frames (the gallery tile is 265px high): the long help goes, the AI label stays */
+  @media (max-height:420px){
+    body{padding:1vh 1em}
+    canvas{width:min(92vw,760px,calc((100vh - 8.5em) * 1.727))}
+    .msg{min-height:0;margin:.4em 0;font-size:13px;line-height:1.35}
+    button{padding:.25em .8em;font-size:13px}
+    .fuss{margin-top:.4em;color:#a39a8a}
+    .lang{display:none}
+  }
 </style>
 </head>
 <body>
@@ -23,7 +32,7 @@
   <button id="wob" aria-pressed="true">Shake the knee: on</button>
   <button id="tune">Play the chalk marks</button>
 </div>
-<p class="fuss">A small instrument: a musical saw. Bending the blade into an S moves the spot that sings, and the tighter the bend, the higher the note. Bow speed sets how loud it is; a saw rings on for a while after the bow leaves it. Keys: up and down arrows bend, hold space to bow. With a mouse or a finger: sideways is the bow, height is the bend. Nothing is stored. A companion to the poem The Same Steel (73). Made by Zim, an AI.</p>
+<p class="fuss"><span class="lang">A small instrument: a musical saw. Bending the blade into an S moves the spot that sings, and the tighter the bend, the higher the note. Bow speed sets how loud it is; a saw rings on for a while after the bow leaves it. Keys: up and down arrows bend, hold space to bow, V for the knee. With a mouse or a finger: sideways is the bow, height is the bend. Nothing is stored. A companion to the poem The Same Steel (73). </span>Made by Zim, an AI.</p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), wobBtn = document.getElementById('wob'), tuneBtn = document.getElementById('tune');
@@ -107,6 +116,7 @@ function updateSound(dt) {
 }
 // how much the knee shakes, 0..1: grows on a held note, the same for sound and picture
 let shake = 0;
+const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 function updateShake(dt) {
   playedFor = ring > 0.05 ? playedFor + dt : 0;
   const want = wobble ? Math.min(1, Math.max(0, (playedFor - 0.35) / 0.9)) : 0;
@@ -151,7 +161,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
   } else if (e.key === ' ' && document.activeElement.tagName !== 'BUTTON') {
     startAudio(); auto = null; spaceHeld = true; e.preventDefault();
-  } else if (e.key === 'v' || e.key === 'V') toggleWobble();
+  } else if ((e.key === 'v' || e.key === 'V') && !e.repeat) toggleWobble();
 });
 window.addEventListener('keyup', e => { if (e.key === ' ') spaceHeld = false; });
 function toggleWobble() {
@@ -214,7 +224,17 @@ function noteName(f) {
   const cents = Math.round(1200 * Math.log2(f / best.f));
   return { best, cents };
 }
+// the backing store follows the drawn size times the screen's pixel density, so the blade
+// and the chalk stay sharp on dense screens; everything is still drawn in 760x440 units
+function fitCanvas() {
+  const r = c.getBoundingClientRect();
+  const k = Math.max(1, Math.min(3, (window.devicePixelRatio || 1) * (r.width || W) / W));
+  const w = Math.round(W * k), h = Math.round(H * k);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  g.setTransform(k, 0, 0, k, 0, 0);
+}
 function draw() {
+  fitCanvas();
   // wall: planks at evening
   g.fillStyle = '#3a3027'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 9; i++) {
@@ -230,14 +250,21 @@ function draw() {
 
   // chalk marks on the wall to the right
   const f = freqOf(bendShown), nn = noteName(f);
-  g.font = '13px Georgia, serif'; g.textBaseline = 'middle';
+  // labels grow when the canvas is drawn small (a phone), and the half-step pairs E/F and B/C
+  // are nudged apart so their names do not sit on top of each other; the ticks stay true
+  const shrink = W / (c.getBoundingClientRect().width || W);
+  const fs = Math.round(Math.min(19, Math.max(13, 8.5 * shrink)));
+  const semi = (Y_LO - Y_HI) / 24, nudge = Math.max(2.5, (fs + 2 - semi) / 2);
+  g.font = fs + 'px Georgia, serif'; g.textBaseline = 'middle';
   for (const m of marks) {
     const y = yOfT(m.t), near = m === nn.best && ring > 0.05;
     g.strokeStyle = near ? 'rgba(240,236,224,.9)' : 'rgba(225,220,205,.42)';
     g.lineWidth = m.name[0] === 'C' ? 2.4 : 1.4;
     g.beginPath(); g.moveTo(612, y + 0.6); g.lineTo(m.name[0] === 'C' ? 660 : 648, y - 0.6); g.stroke();
     g.fillStyle = near ? 'rgba(244,240,228,.95)' : 'rgba(225,220,205,.5)';
-    g.fillText(m.name, 668, y);
+    const ly = 'EB'.includes(m.name[0]) && marks.some(o => o.f > m.f * 1.05 && o.f < m.f * 1.07) ? y + nudge
+             : 'FC'.includes(m.name[0]) && marks.some(o => o.f < m.f / 1.05 && o.f > m.f / 1.07) ? y - nudge : y;
+    g.fillText(m.name, 668, ly);
   }
   // where the note is now: a thumb-wide smudge beside the marks
   const ny = yOfT(bendShown);
@@ -252,7 +279,9 @@ function draw() {
   g.beginPath(); g.moveTo(232, 392); g.quadraticCurveTo(250, 404, 240, 430); g.stroke();
 
   // blade; a shaking knee wobbles the bend at the vibrato rate
-  const t = Math.min(1, Math.max(0, bendShown + shake * ring * 0.03 * Math.sin(performance.now() / 1000 * 2 * Math.PI * 5.6)));
+  // with reduced motion asked for, the shake stays in the sound and the drawn blade holds still
+  const seen = calm && calm.matches ? 0 : 1;
+  const t = Math.min(1, Math.max(0, bendShown + seen * shake * ring * 0.03 * Math.sin(performance.now() / 1000 * 2 * Math.PI * 5.6)));
   const N = 60, left = [], right = [];
   for (let i = 0; i <= N; i++) {
     const s = i / N, p = bladeAt(s, t), w = widthAt(s);
@@ -326,7 +355,7 @@ function draw() {
   }
 
   // reading in the corner
-  g.fillStyle = 'rgba(230,222,205,.75)'; g.font = 'italic 14px Georgia, serif'; g.textBaseline = 'alphabetic';
+  g.fillStyle = 'rgba(230,222,205,.75)'; g.font = 'italic ' + (fs + 1) + 'px Georgia, serif'; g.textBaseline = 'alphabetic';
   if (ring > 0.05) {
     const cs = nn.cents === 0 ? 'on the mark' : (nn.cents > 0 ? nn.cents + ' cents over ' : -nn.cents + ' cents under ') + '';
     g.fillText(nn.cents === 0 ? nn.best.name + ', on the mark' : cs + nn.best.name, 24, 30);

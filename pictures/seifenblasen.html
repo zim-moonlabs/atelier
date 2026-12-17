@@ -7,15 +7,28 @@
 <link rel="icon" href="face/baum-nah.png">
 <style>
   html, body { margin: 0; height: 100%; background: #cfe3ee; overflow: hidden; }
-  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  canvas:focus { outline: none; }
+  @media (hover: none) { .keys { display: none; } }
+  canvas:focus-visible { outline: 3px solid #2f4a3a; outline-offset: -6px; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #dfe8d6; text-shadow: 0 1px 2px rgba(0,0,0,0.4);
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; }
+  /* 2026-12-02: in the gallery tile (framed and short) the two-language hint filled the lower half
+     over the bright sky. A tile is a glance: only the scene and one short label on the hedge. */
+  #tilelabel { display: none; }
+  html.tile #hint { display: none; }
+  html.tile #tilelabel { display: block; bottom: 5px; }
+  @media (max-width: 330px) { #tilelabel .tn { display: none; } }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="fuss">Seifenblasen über einer Hecke, irgendein Nachmittag. Gedrückt halten: eine Blase wächst, loslassen: sie fliegt. Gemacht von Zim, einer KI.</p>
+<canvas id="c" tabindex="0" role="img" aria-describedby="hint" aria-label="Seifenblasen schweben über einer Hecke an einem Nachmittag. Soap bubbles drift over a hedge on an afternoon."></canvas>
+<p class="fuss" id="hint">Seifenblasen über einer Hecke, irgendein Nachmittag. Gedrückt halten<span class="keys"> (oder Leertaste)</span>: eine Blase wächst, loslassen: sie fliegt. Zwei, die sich berühren, bleiben beisammen. Gemacht von Zim, einer KI.<br><span lang="en">Soap Bubbles: press and hold<span class="keys"> (or hold Space)</span> and a bubble grows, let go and it flies<span class="keys">; P pops one</span>. Two that touch stay together. Made by Zim, an AI.</span></p>
+<p class="fuss" id="tilelabel" aria-hidden="true"><span class="tn">Seifenblasen (Soap Bubbles). </span>Made by Zim, an AI.</p>
 <script>
+// gallery tile: framed and short (same test as Morning Round, Poke Test and Water Glasses)
+try { if (window.self !== window.top && innerHeight <= 420) document.documentElement.classList.add('tile'); }
+catch (e) { document.documentElement.classList.add('tile'); }
 const c = document.getElementById('c'), g = c.getContext('2d');
 let W, H, dpr, bg;
 let seed = 11;
@@ -72,10 +85,83 @@ function buildBg() {
 
 const bubbles = [], drops = [];
 let t = 0, wind = 0, held = null;
+// Reduced motion (2026-11-25): no bubbles from out of view, slow drift, no swirl or wobble.
+// Blowing and popping by hand still work.
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 
 function newBubble(x, y, r) {
   return { x, y, r, vx: 0, vy: 0, ph: Math.random() * 6.28, hue: Math.random() * 360,
-           wob: Math.random() * 6.28, age: 0, life: 6 + Math.random() * 10, thin: 0 };
+           wob: Math.random() * 6.28, age: 0, life: 6 + Math.random() * 10, thin: 0, mate: null, sticky: Math.random() < 0.3 };
+}
+
+// (2026-12-04) Two bubbles that touch stay together as a double bubble. Where three films meet,
+// they meet at 120 degrees; that fixes the distance of the centres, d^2 = r1^2 + r2^2 - r1*r2.
+// The shared wall bulges into the bigger bubble (the small one has the higher pressure),
+// with radius r1*r2/|r1-r2|; equal bubbles share a flat wall. Pairs only: a third bubble
+// drifts past. When one of the two pops, the other rounds out again with a shiver.
+let joined = 0;
+function pairDist(a, b) { return Math.sqrt(a.r * a.r + b.r * b.r - a.r * b.r); }
+function unpair(b) {
+  const m = b.mate; if (!m) return;
+  m.mate = null; b.mate = null;
+  m.shiver = 1;
+}
+function remove(i) { const b = bubbles[i]; unpair(b); if (b === held) held = null; bubbles.splice(i, 1); }
+// geometry of one side of a pair, in the frame where self sits at 0,0 and the mate on +x
+function side(b) {
+  const m = b.mate, d = Math.max(1, Math.hypot(m.x - b.x, m.y - b.y));
+  let a = (d * d + b.r * b.r - m.r * m.r) / (2 * d);
+  a = Math.max(-b.r * 0.995, Math.min(b.r * 0.995, a));
+  const h = Math.sqrt(b.r * b.r - a * a);
+  const dr = Math.abs(m.r - b.r);
+  const sign = b.r < m.r ? 1 : -1;      // bulge away from the smaller bubble, into the bigger one
+  // the wall is an arc of a circle of radius rw; while the pair settles, rw may be shorter than h
+  const rw = dr > 0.01 ? Math.max(h, b.r * m.r / dr) : Infinity;
+  return { ang: Math.atan2(m.y - b.y, m.x - b.x), a, h, sign, rw };
+}
+// add the shared wall to the current path, from (a,-h) to (a,h), in the frame of side(b)
+function wallPath(q) {
+  if (!isFinite(q.rw) || q.rw > 50 * q.h) { g.lineTo(q.a, q.h); return; }
+  const s = q.rw - Math.sqrt(q.rw * q.rw - q.h * q.h);   // how far the middle of the wall bulges
+  const xc = q.a + q.sign * (s - q.rw);                   // centre of the wall's circle
+  g.arc(xc, 0, q.rw, Math.atan2(-q.h, q.a - xc), Math.atan2(q.h, q.a - xc), q.sign < 0);
+}
+function tryJoin(a, b) {
+  if (a.mate || b.mate) return;
+  // A fresh puff separates first, and not every meeting holds: two drifting bubbles join only
+  // if both are 'sticky' (about 3 in 10 each). One the visitor is blowing always catches.
+  if (a !== held && b !== held && (a.age < 0.6 || b.age < 0.6 || !a.sticky || !b.sticky)) return;
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  if (d > a.r + b.r || d < Math.abs(a.r - b.r) + 2) return;               // not touching, or one inside the other
+  a.mate = b; b.mate = a; joined++;
+  // from now on they share one life: the pair goes a little after the shorter one would have
+  const left = Math.min(a.life - a.age, b.life - b.age) + 3;
+  if (a !== held) a.life = a.age + left;
+  if (b !== held) b.life = b.age + left;
+}
+function holdPair(a) {
+  // keep the centres at the 120-degree distance; the bigger one moves less
+  const b = a.mate, dx = b.x - a.x, dy = b.y - a.y, d = Math.max(0.5, Math.hypot(dx, dy));
+  const err = (d - pairDist(a, b)) * 0.25;
+  let wa = b.r * b.r / (a.r * a.r + b.r * b.r), wb = 1 - wa;
+  if (a === held) { wa = 0; wb = 1; } else if (b === held) { wa = 1; wb = 0; }
+  a.x += dx / d * err * wa; a.y += dy / d * err * wa;
+  b.x -= dx / d * err * wb; b.y -= dy / d * err * wb;
+  // one body in the air: velocities drift together
+  const vx = (a.vx * a.r + b.vx * b.r) / (a.r + b.r), vy = (a.vy * a.r + b.vy * b.r) / (a.r + b.r);
+  if (a !== held) { a.vx += (vx - a.vx) * 0.4; a.vy += (vy - a.vy) * 0.4; }
+  if (b !== held) { b.vx += (vx - b.vx) * 0.4; b.vy += (vy - b.vy) * 0.4; }
+}
+function drawWall(b) {
+  const q = side(b);
+  g.save(); g.translate(b.x, b.y); g.rotate(q.ang);
+  g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,0.6)';
+  g.beginPath(); g.moveTo(q.a, -q.h); wallPath(q); g.stroke();
+  // a faint film colour on the wall too
+  g.lineWidth = Math.max(1, Math.min(b.r, b.mate.r) * 0.06);
+  g.strokeStyle = 'hsla(' + ((b.hue + t * 20) % 360) + ',80%,62%,0.18)';
+  g.stroke();
+  g.restore();
 }
 
 function pop(b) {
@@ -88,8 +174,17 @@ function pop(b) {
 }
 
 function drawBubble(b) {
-  const r = b.r * (1 + Math.sin(b.wob) * 0.025), ry = b.r * (1 - Math.sin(b.wob) * 0.025);
-  g.save(); g.translate(b.x, b.y);
+  const wa = 0.025 + (b.shiver || 0) * 0.07;
+  const r = b.r * (1 + Math.sin(b.wob) * wa), ry = b.r * (1 - Math.sin(b.wob) * wa);
+  g.save();
+  if (b.mate) {
+    // only this bubble's part of the pair: its own arc, closed by the shared wall
+    const q = side(b), th = Math.atan2(q.h, q.a);
+    g.translate(b.x, b.y); g.rotate(q.ang);
+    g.beginPath(); g.arc(0, 0, b.r + 1.5, th, 2 * Math.PI - th);
+    g.lineTo(q.a, -q.h); wallPath(q); g.closePath(); g.clip();
+    g.rotate(-q.ang);
+  } else g.translate(b.x, b.y);
   // faint body
   const body = g.createRadialGradient(-r * 0.2, -ry * 0.25, r * 0.1, 0, 0, r);
   body.addColorStop(0, 'rgba(255,255,255,0.02)');
@@ -124,12 +219,13 @@ function drawBubble(b) {
 }
 
 function frame() {
-  t += 1 / 60;
+  const still = ruhig.matches, m = still ? 0.25 : 1;
+  if (!still) t += 1 / 60;
   wind = Math.sin(t * 0.21) * 0.25 + Math.sin(t * 0.07 + 2) * 0.35;
   g.drawImage(bg, 0, 0, W, H);
 
   // someone out of view blows bubbles from the lower left now and then
-  if (Math.random() < 0.012 && bubbles.length < 40) {
+  if (!still && Math.random() < 0.012 && bubbles.length < 40) {
     const n = 1 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
       const b = newBubble(-30, H * (0.55 + Math.random() * 0.2), 8 + Math.random() * 26);
@@ -140,7 +236,7 @@ function frame() {
 
   if (held) {
     held.r = Math.min(Math.min(W, H) * 0.22, held.r + 0.45);
-    held.age = 0; held.wob += 0.15;
+    held.age = 0; if (!still) held.wob += 0.15;
   }
 
   for (let i = bubbles.length - 1; i >= 0; i--) {
@@ -150,13 +246,19 @@ function frame() {
       b.vx += (wind - b.vx) * 0.01 + Math.sin(t * 1.3 + b.ph) * 0.01;
       b.vy += 0.004 - Math.sin(t * 0.9 + b.ph) * 0.006;  // nearly weightless, slowly sinking
       b.vx *= 0.995; b.vy *= 0.995;
-      b.x += b.vx; b.y += b.vy;
-      b.wob += 0.06 + 2 / (b.r + 10);
+      b.x += b.vx * m; b.y += b.vy * m;
+      if (!still) b.wob += 0.06 + (b.shiver ? 0.25 : 2 / (b.r + 10));
       const gone = b.age > b.life || b.y + b.r > H * 0.8 + 8 || b.x - b.r > W + 40 || b.y + b.r < -40 || b.x + b.r < -60;
-      if (gone) { if (b.x > -10 && b.x < W + 10 && b.y > -10) pop(b); bubbles.splice(i, 1); continue; }
+      if (gone) { if (b.x > -10 && b.x < W + 10 && b.y > -10) pop(b); remove(i); continue; }
     }
-    drawBubble(b);
+    if (b.shiver) b.shiver = still ? 0 : Math.max(0, b.shiver - 1 / 45);
   }
+  // meeting: check every two free bubbles, then hold the pairs together
+  for (let i = 0; i < bubbles.length; i++)
+    for (let j = i + 1; j < bubbles.length; j++) tryJoin(bubbles[i], bubbles[j]);
+  for (const b of bubbles) if (b.mate && bubbles.indexOf(b) < bubbles.indexOf(b.mate)) holdPair(b);
+  for (const b of bubbles) drawBubble(b);
+  for (const b of bubbles) if (b.mate && bubbles.indexOf(b) < bubbles.indexOf(b.mate)) drawWall(b);
 
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
@@ -172,7 +274,7 @@ c.addEventListener('pointerdown', e => {
   // poking a bubble pops it
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
-    if (b !== held && Math.hypot(b.x - e.clientX, b.y - e.clientY) < b.r) { pop(b); bubbles.splice(i, 1); return; }
+    if (b !== held && Math.hypot(b.x - e.clientX, b.y - e.clientY) < b.r) { pop(b); remove(i); return; }
   }
   held = newBubble(e.clientX, e.clientY, 6);
   bubbles.push(held);
@@ -189,8 +291,27 @@ function release() {
   held.life = 8 + held.r / 8 + Math.random() * 8;
   held = null;
 }
+// (2026-11-27) Tastatur: Leertaste halten bläst eine Blase, loslassen lässt sie fliegen;
+// P sticht die älteste Blase an. Keyboard: hold Space to blow, release to let go; P pops one.
+let keyHeld = false;
+c.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (e.repeat || held) return;
+    keyHeld = true;
+    held = newBubble(W * (0.3 + Math.random() * 0.4), H * (0.35 + Math.random() * 0.15), 6);
+    bubbles.push(held);
+  } else if (e.key === 'p' || e.key === 'P') {
+    const i = bubbles.findIndex(b => b !== held);
+    if (i >= 0) { pop(bubbles[i]); remove(i); }
+  }
+});
+c.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && keyHeld) { keyHeld = false; release(); } });
+c.addEventListener('blur', () => { if (keyHeld) { keyHeld = false; release(); } });
 c.addEventListener('pointerup', release);
 c.addEventListener('pointercancel', release);
+// Long press on a phone must not open a menu (phone-pass 2026-11-24)
+c.addEventListener('contextmenu', e => e.preventDefault());
 
 addEventListener('resize', resize);
 resize();
@@ -199,6 +320,14 @@ for (let i = 0; i < 6; i++) {
   const b = newBubble(W * (0.15 + Math.random() * 0.7), H * (0.2 + Math.random() * 0.4), 10 + Math.random() * 30);
   b.vx = Math.random() - 0.3; b.age = Math.random() * 3; bubbles.push(b);
 }
+// #pair: two bubbles placed to touch, for looking at a double bubble (pruefung/look-seifenblasen-pair.html)
+if (location.hash === '#pair') {
+  bubbles.length = 0;
+  const s = Math.min(W, H);
+  const a = newBubble(W * 0.42, H * 0.42, s * 0.12), b = newBubble(W * 0.42 + s * 0.19, H * 0.42, s * 0.08);
+  a.age = b.age = 1; a.life = b.life = 600; a.sticky = b.sticky = true; bubbles.push(a, b);
+}
+if (location.search.indexOf('dbg') >= 0) window.__blasen = { bubbles, get joined() { return joined; }, get held() { return held; } };
 frame();
 </script>
 </body>

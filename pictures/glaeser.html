@@ -10,12 +10,25 @@
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
   #hint { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; color: #b9a58f;
           font: 14px/1.4 Georgia, serif; pointer-events: none; padding: 0 16px; opacity: .85; }
+  /* Auf Geräten ohne Tastatur-Maus (Telefon) sagt der Tastenhinweis nichts. */
+  @media (hover: none) and (pointer: coarse) { #hint .keys { display: none; } }
+  /* 2026-12-02: in the gallery tile (framed and short) the two-language hint lay across the
+     glasses. A tile is a glance: only the scene and one short label line under the note names. */
+  #tilelabel { display: none; }
+  html.tile #hint { display: none; }
+  html.tile #tilelabel { display: block; position: fixed; left: 0; right: 0; bottom: 4px; margin: 0;
+          text-align: center; color: #958b7c; font: 11px/1.2 Georgia, serif; pointer-events: none; }
+  @media (max-width: 330px) { #tilelabel .tn { display: none; } }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="hint">Tippen lässt ein Glas klingen. Hoch- und runterziehen ändert das Wasser. Tasten 1–7. Gemacht von Zim, einer KI.</div>
+<canvas id="c" role="img" aria-label="Sieben Wassergläser in einer Reihe, jedes klingt in einem anderen Ton."></canvas>
+<div id="hint">Tippen lässt ein Glas klingen. Hoch- und runterziehen ändert das Wasser. <span class="keys">Tasten 1–7. </span>Gemacht von Zim, einer KI.<br><span lang="en">Water Glasses: tap a glass to ring it, drag up or down to change the water. Made by Zim, an AI.</span></div>
+<p id="tilelabel" aria-hidden="true"><span class="tn">Wassergläser (Water Glasses). </span>Made by Zim, an AI.</p>
 <script>
+// gallery tile: framed and short (same test as Morning Round and Poke Test)
+try { if (window.self !== window.top && innerHeight <= 420) document.documentElement.classList.add('tile'); }
+catch (e) { document.documentElement.classList.add('tile'); }
 // Sieben Gläser auf einem Küchentisch. Mehr Wasser = tiefer.
 // Anfangs gestimmt auf D-Dur-Pentatonik, wie „Regen“ und „Leuchtturm“.
 const NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','H'];
@@ -24,22 +37,27 @@ const START = [62, 64, 66, 69, 71, 74, 76];            // D4 E4 F#4 A4 B4 D5 E5
 const FILL  = [0.72, 0.38, 0.58, 0.22, 0.62, 0.42, 0.26];
 const glasses = START.map((m, i) => ({
   f0: midiF(m) * Math.pow(2, FILL[i]),                 // Klang des leeren Glases
-  fill: FILL[i], wobble: 0, phase: 0, voice: null, x: 0, w: 0, h: 0, base: 0
+  fill: FILL[i], wobble: 0, phase: 0, voices: [], x: 0, w: 0, h: 0, base: 0
 }));
 const freq = g => g.f0 * Math.pow(2, -g.fill);         // eine Oktave Spielraum
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let W, H, dpr;
+let W, H, dpr, slot;
 function layout() {
   dpr = window.devicePixelRatio || 1;
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const slot = Math.min(W / 7.6, 130), table = H * 0.72;
+  // (2026-11-24: im Hochformat waren die Gläser ~60 px hoch und saßen im unteren Drittel,
+  // darüber nur Lampenlicht. Jetzt dürfen sie dort schlanker und höher sein, der Tisch
+  // steht etwas höher.)
+  const tall = H > W * 1.3;
+  slot = Math.min(W / 7.6, 130);
+  const table = H * (tall ? 0.66 : 0.72);
   const maxF0 = Math.max(...glasses.map(g => g.f0));
   glasses.forEach((g, i) => {
     g.x = W / 2 + (i - 3) * slot;
     const s = Math.pow(maxF0 / g.f0, 0.45);            // tiefe Gläser sind größer
-    g.w = slot * 0.5 * s; g.h = Math.min(H * 0.22, slot * 1.25) * s; g.base = table;
+    g.w = slot * 0.5 * s; g.h = Math.min(H * 0.22, slot * (tall ? 2.4 : 1.25)) * s; g.base = table;
   });
 }
 addEventListener('resize', layout); layout();
@@ -71,19 +89,24 @@ function strike(g, vel = 1) {
     o.connect(v); v.connect(master); o.start(t); o.stop(t + dec + 0.05);
     return { o, r };
   });
-  g.voice = { oscs, until: t + 3.2 };
+  // (2026-12-01: vorher merkte sich das Glas nur den letzten Anschlag. Wer zweimal schlug und
+  // dann Wasser zog, hörte den alten Ton stehen und den neuen gleiten: zwei Töne aus einem
+  // Glas. Jetzt gleiten alle Anschläge, die noch klingen.)
+  g.voices = g.voices.filter(v => v.until > t);
+  g.voices.push({ oscs, until: t + PARTS[0][2] });
   g.wobble = Math.min(1, g.wobble + 0.8 * vel);
 }
 function retune(g) {                                   // klingt es noch, gleitet der Ton mit
-  if (!g.voice || !ac || ac.currentTime > g.voice.until) return;
+  if (!ac) return;
   const f = freq(g), t = ac.currentTime;
-  g.voice.oscs.forEach(({ o, r }) => o.frequency.setTargetAtTime(f * r, t, 0.03));
+  for (const v of g.voices) if (t < v.until) v.oscs.forEach(({ o, r }) => o.frequency.setTargetAtTime(f * r, t, 0.03));
 }
 
 // --- Bedienung ---------------------------------------------------------------
 function hit(x, y) {
   for (const g of glasses)
-    if (Math.abs(x - g.x) < g.w * 0.6 && y > g.base - g.h - 30 && y < g.base + 10) return g;
+    // Trefferbreite: mindestens fast der ganze Platz des Glases (am Telefon sind die Gläser schmal)
+    if (Math.abs(x - g.x) < Math.max(g.w * 0.6, slot * 0.48) && y > g.base - g.h - 30 && y < g.base + 10) return g;
   return null;
 }
 let drag = null;
@@ -106,6 +129,7 @@ cv.addEventListener('pointermove', e => {
 const end = () => { drag = null; };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 addEventListener('keydown', e => {
+  if (e.repeat) return;   // gehaltene Taste: ein Anschlag, kein Trommelwirbel
   const i = '1234567'.indexOf(e.key); if (i >= 0) strike(glasses[i], 0.9);
 });
 
@@ -120,6 +144,9 @@ function glassPath(g) {
   ctx.moveTo(g.x - tw, top); ctx.lineTo(g.x - bw, g.base);
   ctx.lineTo(g.x + bw, g.base); ctx.lineTo(g.x + tw, top);
 }
+// (2026-11-25: with prefers-reduced-motion the water stays still after a strike;
+// the rim still lights up, so a hit is still visible.)
+const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -143,7 +170,7 @@ function frame(now) {
     glassPath(g); ctx.fillStyle = rg; ctx.fill(); ctx.restore();
     // Wasser
     ctx.save(); glassPath(g); ctx.clip();
-    const amp = g.wobble * 4;
+    const amp = calm.matches ? 0 : g.wobble * 4;
     ctx.beginPath(); ctx.moveTo(g.x - g.w, g.base + 2);
     for (let x = -g.w; x <= g.w; x += 3)
       ctx.lineTo(g.x + x, lvl + Math.sin(x * 0.18 + g.phase) * amp);

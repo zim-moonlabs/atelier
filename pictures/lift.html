@@ -8,16 +8,23 @@
 <style>
   html, body { margin: 0; height: 100%; background: #14130f; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #9a958a;
+  canvas:focus-visible { outline: 2px solid #c9b88a; outline-offset: -4px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #b0ab9f;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; margin: 0; padding: 0 12px; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<p class="fuss">An old lift on the fourth floor of an invented building. The needle goes where other people send it. Tap to call it. Made by Zim, an AI. <span id="count"></span></p>
+<canvas id="c" tabindex="0" role="button" aria-label="Call the lift. An old lift on the fourth floor; a needle above the doors shows where the car is."></canvas>
+<p class="sr" id="say" aria-live="polite"></p>
+<p class="fuss">An old lift on the fourth floor of an invented building. The needle goes where other people send it. Tap, or press Space, to call it. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
-const countEl = document.getElementById('count');
+const countEl = document.getElementById('count'), say = document.getElementById('say');
+// 2026-11-26: with reduced motion the chime ring does not grow and the person stepping out does not swing their legs;
+// the needle, the doors and the walk stay, because where the lift is and who comes out is the piece.
+const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fl = f => f === 0 ? 'the ground floor' : 'floor ' + f;
 let W, H, dpr, S, CX, CY;
 const HERE = 4, TOP = 8;
 let seed = 7;
@@ -58,8 +65,12 @@ function call() {
   called = true; calls++;
   try { localStorage.setItem('zim-lift-calls', calls); } catch (e) {}
   if (!queue.includes(HERE)) queue.push(HERE);
+  const ahead = queue.indexOf(HERE) + (phase === 'moving' ? 1 : 0);
+  say.textContent = 'The button lights. The needle is near ' + fl(Math.round(floor)) + '.' +
+    (ahead > 0 ? ' Someone else called it first.' : '');
 }
 c.addEventListener('pointerdown', call);
+c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); call(); } });
 
 function step(dt) {
   phaseT += dt;
@@ -73,8 +84,14 @@ function step(dt) {
     const d = target - floor, v = 0.55;           // floors per second
     if (Math.abs(d) < v * dt) { floor = target; phase = 'opening'; phaseT = 0;
       if (target === HERE) { called = false; chime = 1.2; arrivals++;
-        rider = rnd() < 0.45 ? { x: 0, t: 0, h: 0.9 + rnd() * 0.15, coat: ['#3d4a5c','#5a3b32','#4b5240','#6b6255'][Math.floor(rnd()*4)] } : null; }
-    } else floor += Math.sign(d) * v * dt;
+        rider = rnd() < 0.45 ? { x: 0, t: 0, h: 0.9 + rnd() * 0.15, coat: ['#3d4a5c','#5a3b32','#4b5240','#6b6255'][Math.floor(rnd()*4)] } : null;
+        say.textContent = 'Ding. The doors open on ' + fl(HERE) + (rider ? '. Someone steps out and walks off to the left.' : '. Nobody inside.'); }
+      else if (called) say.textContent = 'It stops on ' + fl(target) + ' for someone else.';
+    } else {
+      const was = floor; floor += Math.sign(d) * v * dt;
+      // it goes past our floor without stopping: light in the seam, and in words
+      if (target !== HERE && (was - HERE) * (floor - HERE) < 0) say.textContent = 'It passes your floor, going ' + (d > 0 ? 'up' : 'down') + '.';
+    }
   } else if (phase === 'opening') {
     doors = Math.min(1, doors + dt / 1.6);
     if (doors >= 1) { phase = 'open'; phaseT = 0; }
@@ -123,7 +140,7 @@ function drawRider(dw, dh, slide) {
   const side = Math.max(0, Math.min(1, (t - 1.2) / 2.4)); // then walks off to the left
   const sc = S * (1 + fwd * 0.3) * rider.h;
   const px = CX - dw * 0.1 - side * (W / 2 + dw), base = CY + dh * 0.9 + fwd * 40 * S;
-  const swing = Math.sin(t * 7) * (fwd < 1 || side > 0 ? 1 : 0);
+  const swing = RM ? 0 : Math.sin(t * 7) * (fwd < 1 || side > 0 ? 1 : 0);
   g.save();
   if (fwd < 0.5) { g.beginPath(); g.rect(CX - slide, 0, slide * 2, H); g.clip(); }
   g.fillStyle = '#2a2722';                           // legs
@@ -200,7 +217,7 @@ function draw() {
   g.fillText(String(HERE), px, py + 1 * S);
   // chime as a faint ring above the doors
   if (chime > 0) { g.strokeStyle = `rgba(255,240,200,${chime * 0.3})`; g.lineWidth = 1.5 * S;
-    g.beginPath(); g.arc(CX, CY - dh - 30 * S, (1.2 - chime) * 40 * S + 6 * S, 0, 7); g.stroke(); }
+    g.beginPath(); g.arc(CX, CY - dh - 30 * S, (RM ? 0.6 : 1.2 - chime) * 40 * S + 6 * S, 0, 7); g.stroke(); }
   drawRider(dw, dh, slide);
   countEl.textContent = calls ? `Called ${calls} time${calls === 1 ? '' : 's'}.` : '';
 }

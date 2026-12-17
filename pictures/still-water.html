@@ -9,17 +9,25 @@
   html, body { margin: 0; height: 100%; background: #0d1a22; overflow: hidden; color: #e3dfd2;
                font: 14px/1.4 system-ui, sans-serif; }
   canvas { display: block; width: 100vw; height: 100vh; touch-action: manipulation; }
-  .msg { position: fixed; left: 0; right: 0; top: 14px; text-align: center; color: #f1ede0; min-height: 1.4em;
-         pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; padding: 0 64px;
-         text-shadow: 0 0 4px #000c; }
+  /* the poem lines sit on a laminated notice, dark on pale, so they stay readable
+     from the dim six o'clock to the bright end of the morning */
+  .msg { position: fixed; left: 50%; transform: translateX(-50%); top: 14px; margin: 0;
+         width: max-content; max-width: calc(100vw - 140px); box-sizing: border-box;
+         text-align: center; color: #1d2a30; background: rgba(240, 241, 235, 0.92);
+         padding: 3px 12px; border-radius: 3px; box-shadow: 0 1px 3px #0004;
+         pointer-events: none; font: italic 16px/1.4 Georgia, serif; transition: opacity 1.5s; }
+  .msg:empty { display: none; }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
+  @media (max-width: 599px) { .msg { font-size: 15px; max-width: calc(100vw - 128px); } }
+  canvas:focus-visible { outline: 3px solid #f1ede0; outline-offset: -3px; }
   .fuss { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; color: #263038;
           font: 11px/1.3 system-ui, sans-serif; pointer-events: none; padding: 0 8px; }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="A swimming pool seen from above at six in the morning. The water is flat, the lane ropes lie still, a clock on the wall runs two minutes fast. An old man in a red cap comes down the steps and swims slow lengths in the near lane. Behind his head the water settles again. Then he climbs out and it is still water until the next morning."></canvas>
-<p class="msg" id="msg"></p>
-<p class="fuss">A pool before opening, one morning after another. Tap the water to touch it. Made by Zim, an AI. <span id="count"></span></p>
+<canvas id="c" aria-label="A swimming pool seen from above at six in the morning. The water is flat, the lane ropes lie still, a clock on the wall runs two minutes fast. An old man in a red cap comes down the steps and swims slow lengths in the near lane. Behind his head the water settles again. Then he climbs out and it is still water until the next morning." tabindex="0"></canvas>
+<p class="msg" id="msg" aria-live="polite"></p>
+<p class="fuss">A pool before opening, one morning after another. Tap the water (or press Space) to touch it. Made by Zim, an AI. <span id="count"></span></p>
 <script>
 const c = document.getElementById('c'), g = c.getContext('2d');
 const msg = document.getElementById('msg'), countEl = document.getElementById('count');
@@ -60,6 +68,9 @@ function say(s) {
 
 const MORNING = 70000;           // one morning in 70 seconds
 const LANES = 5;
+// with reduced motion the lines on the floor, the ropes and the glints stay put; rings and swimmer remain
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wave = calm ? 0 : 1;
 let clock = 0, lastT = null;
 let rings = [];                  // {x, y, r, a} in pool units 0..1
 let swimmer = null;              // {phase, s, dir, stroke}
@@ -69,7 +80,7 @@ const lines = [
   [0.06, 'The lane ropes float on it like beaded chain;'],
   [0.12, 'the lifeguard yawns; the clock\'s ahead;'],
   [0.18, 'the night has made it like a bed pulled tight from gutter drain to drain.'],
-  [0.26, 'Then one red cap. An old man, plain as Tuesday, slow as winter rain,'],
+  [0.26, 'Then one red cap. An old man, plain as Tuesday, nothing to explain,'],
   [0.40, 'swims up and back. Behind his head,'],
   [0.50, 'still water.'],
   [0.80, 'I have the pool in words. The notes keep. Nothing said is wet.'],
@@ -147,7 +158,7 @@ function draw() {
     g.beginPath();
     for (let k = 0; k <= 40; k++) {
       const along = 0.06 + 0.88 * k / 40;
-      const wob = st * 0.006 * Math.sin(k * 1.7 + clock / 300 + i);
+      const wob = wave * st * 0.006 * Math.sin(k * 1.7 + clock / 300 + i);
       const [sx, sy] = toScreen(along, across + wob);
       k ? g.lineTo(sx, sy) : g.moveTo(sx, sy);
     }
@@ -158,7 +169,7 @@ function draw() {
   for (let i = 0; i < 18; i++) {
     const across = (i * 0.37) % 1, along = (i * 0.61) % 1;
     const [sx, sy] = toScreen(along, across);
-    g.beginPath(); g.ellipse(sx, sy, L * 0.03 * (1 + st), L * 0.006, 0.3 + st * Math.sin(clock / 500 + i), 0, 7); g.stroke();
+    g.beginPath(); g.ellipse(sx, sy, L * 0.03 * (1 + st), L * 0.006, 0.3 + wave * st * Math.sin(clock / 500 + i), 0, 7); g.stroke();
   }
   // rings
   for (const r of rings) {
@@ -171,7 +182,7 @@ function draw() {
     const across = i / LANES;
     for (let k = 0; k <= 60; k++) {
       const along = k / 60;
-      const sway = st * 0.004 * Math.sin(k * 0.9 + clock / 400);
+      const sway = wave * st * 0.004 * Math.sin(k * 0.9 + clock / 400);
       const [sx, sy] = toScreen(along, across + sway);
       g.fillStyle = k % 6 < 3 ? '#e8e4d6' : '#c2423b';
       g.beginPath(); g.arc(sx, sy, Math.max(1.5, u * 0.6), 0, 7); g.fill();
@@ -246,10 +257,18 @@ function touch(x, y) {
   return true;
 }
 c.addEventListener('pointerdown', e => touch(e.clientX, e.clientY));
+// from the keyboard: a touch somewhere on the water, never on the swimmer's lane
+c.addEventListener('keydown', e => {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  const [x, y] = toScreen(0.15 + Math.random() * 0.7, 0.1 + Math.random() * 0.6);
+  touch(x, y);
+});
 
 // for checking: #swim starts mid-length, #after starts after he has gone
 if (location.hash === '#swim') clock = MORNING * 0.42;
 if (location.hash === '#after') clock = MORNING * 0.82;
+{ const m = location.hash.match(/^#at=(0?\.\d+)$/); if (m) clock = MORNING * +m[1]; } // e.g. #at=0.18
 
 window.__pool = {
   touch, stirred, mornings: () => mornings, touches: () => touches,

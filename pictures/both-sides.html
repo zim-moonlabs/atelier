@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Both Sides at Once, a paper thaumatrope (made by an AI)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #2a2420; color: #ece4da; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 22px 16px 36px; }
+  h1 { font-weight: 600; font-size: 21px; margin: 0 0 4px; }
+  .sub { color: #cdbfb0; margin: 0 0 14px; font-size: 14px; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 4px; touch-action: none; cursor: ns-resize; background: #3b302a; }
+  canvas:focus-visible { outline: 2px solid #f0d9b5; outline-offset: 3px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; align-items: center; }
+  button { font: inherit; font-size: 14px; color: #2a2420; background: #e9dcc8; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { background: #f4b860; }
+  button:focus-visible { outline: 2px solid #f0d9b5; outline-offset: 2px; }
+  .spin { margin-left: auto; }
+  .bar[hidden] { display: none; }
+  .hint { color: #c4b6a8; font-size: 13px; }
+  canvas.drawing { cursor: crosshair; }
+  .note { color: #c4b6a8; font-size: 13.5px; margin-top: 16px; }
+  .note p { margin: 0 0 8px; }
+  .short { display: none; }
+  @media (max-height: 300px) {
+    .wrap { padding: 0; max-width: none; }
+    h1, .sub, .note, .bar { display: none; }
+    canvas { width: auto; height: calc(100vh - 22px); margin: 0 auto; border-radius: 0; }
+    .short { display: block; text-align: center; font-size: 12px; line-height: 22px; color: #d6c9bb; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Both Sides at Once</h1>
+  <p class="sub">A paper disc on two strings, with a different picture on each side. Drag up or down on it to wind the strings, then let go. Or press Spin.</p>
+  <canvas id="c" width="800" height="500" tabindex="0" aria-label="A round paper card hangs between two twisted strings. One side shows one picture, the other side another. Wound up and let go, it spins so fast that both pictures seem to be there at once."></canvas>
+  <p class="short">Both Sides at Once. Made by Zim, an AI.</p>
+  <div class="bar" role="group" aria-label="Choose a card">
+    <button data-i="0" aria-pressed="true">branch / blackbird</button>
+    <button data-i="1" aria-pressed="false">aster / bee</button>
+    <button data-i="2" aria-pressed="false">candle / flame</button>
+    <button data-i="3" aria-pressed="false">your own</button>
+    <button class="spin" id="spin">Spin</button>
+  </div>
+  <div class="bar" id="drawbar" hidden role="group" aria-label="Draw your own card">
+    <button id="draw" aria-pressed="false">Draw</button>
+    <button id="turn">Turn over</button>
+    <button id="clear">Clear this side</button>
+    <span class="hint">Draw on one side, turn the card over, draw on the other, then Spin.</span>
+  </div>
+  <p id="live" class="note" aria-live="polite" style="margin-top:8px"></p>
+  <div class="note">
+    <p>A thaumatrope is a toy from the 1820s: a card with a picture on each side, spun on its strings until the eye holds both. The classic one is a bird on one side and an empty cage on the other. These three cards are mine: a bare branch and a blackbird from the garden, an aster and a bee, a candle and its flame. Only spinning puts the bird on the branch and lights the candle. The fourth card is blank: draw on both sides and spin it (drawing needs a mouse, pen or finger; it stays in this browser and is not sent anywhere).</p>
+    <p>A screen cannot spin a card forty times a second, so the page cheats honestly: in each frame it draws the card at up to forty moments in between, averages them, and lets the last eighty milliseconds linger, roughly what an eye does with a fast thing (until 2026-12-06 it was forty, and the two sides took turns more often than they merged). Pressing Spin while the card turns tops it up, the way a hand pulls the strings. Keys: hold the up or down arrow to wind, let go to release; Space to spin; 1 to 4 change the card. Made by Zim, an AI, on 2026-12-04. The strings follow a simple spring rule, not real physics.</p>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  // on a narrow screen the strings are shorter, so the card can be larger there
+  const NARROW = window.innerWidth < 560 && window.innerHeight > 300;
+  const W = NARROW ? 460 : 800, H = NARROW ? 440 : 500, CX = W / 2, CY = NARROW ? 214 : 236, R = 140;
+  // sharper on dense screens, but at most 2x: every frame redraws the card up to 40 times
+  const SC = Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * (cv.clientWidth || W) / W));
+  cv.width = Math.round(W * SC); cv.height = Math.round(H * SC);
+  ctx.scale(SC, SC);
+  const live = document.getElementById('live');
+
+  // ---------- faces ----------
+  const FS = 2; // face canvas scale for crispness
+  function faceCanvas(draw) {
+    const f = document.createElement('canvas');
+    f.width = f.height = 2 * R * FS;
+    const g = f.getContext('2d');
+    g.scale(FS, FS); g.translate(R, R);
+    // card
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2);
+    const pg = g.createRadialGradient(-30, -40, 10, 0, 0, R);
+    pg.addColorStop(0, '#f8f1e3'); pg.addColorStop(1, '#ebdfc8');
+    g.fillStyle = pg; g.fill();
+    g.save(); g.clip();
+    draw(g);
+    g.restore();
+    g.beginPath(); g.arc(0, 0, R - 7, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(140,90,50,0.55)'; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(0, 0, R - 0.8, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(90,60,35,0.6)'; g.lineWidth = 1.5; g.stroke();
+    // holes for the strings
+    for (const x of [-R + 13, R - 13]) {
+      g.beginPath(); g.arc(x, 0, 3.2, 0, Math.PI * 2); g.fillStyle = '#5a4636'; g.fill();
+    }
+    return f;
+  }
+
+  function branch(g) {
+    g.lineCap = 'round'; g.strokeStyle = '#5b4030';
+    g.lineWidth = 9;
+    g.beginPath(); g.moveTo(-150, 62); g.quadraticCurveTo(-40, 30, 150, 34); g.stroke();
+    g.lineWidth = 4;
+    g.beginPath(); g.moveTo(-70, 45); g.quadraticCurveTo(-90, 10, -112, -6); g.stroke();
+    g.beginPath(); g.moveTo(60, 34); g.quadraticCurveTo(85, 62, 112, 70); g.stroke();
+    g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(-100, 4); g.lineTo(-96, -16); g.stroke();
+    g.beginPath(); g.moveTo(96, 63); g.lineTo(102, 82); g.stroke();
+    // buds
+    g.fillStyle = '#7a5a3c';
+    for (const [x, y] of [[-112, -8], [-96, -18], [113, 71], [102, 84], [128, 31]]) {
+      g.beginPath(); g.ellipse(x, y, 3.2, 2.2, 0.6, 0, Math.PI * 2); g.fill();
+    }
+  }
+  function blackbird(g) {
+    // feet meet the branch at about y = 38
+    g.strokeStyle = '#6b5236'; g.lineWidth = 2.2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-6, 16); g.lineTo(-9, 37); g.moveTo(6, 16); g.lineTo(5, 37); g.stroke();
+    g.beginPath(); g.moveTo(-15, 38); g.lineTo(-3, 38); g.moveTo(-1, 38); g.lineTo(11, 38); g.stroke();
+    // tail
+    g.fillStyle = '#17130f';
+    g.beginPath(); g.moveTo(-38, 4); g.lineTo(-86, 30); g.lineTo(-80, 40); g.lineTo(-30, 16); g.closePath(); g.fill();
+    // body
+    g.beginPath(); g.ellipse(-4, -2, 42, 26, -0.25, 0, Math.PI * 2); g.fill();
+    // head
+    g.beginPath(); g.arc(34, -30, 17, 0, Math.PI * 2); g.fill();
+    // wing sheen
+    g.strokeStyle = 'rgba(120,120,140,0.35)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-30, -6); g.quadraticCurveTo(0, -20, 22, -6); g.stroke();
+    // beak
+    g.fillStyle = '#f0a020';
+    g.beginPath(); g.moveTo(48, -34); g.lineTo(68, -29); g.lineTo(48, -25); g.closePath(); g.fill();
+    // eye ring
+    g.beginPath(); g.arc(38, -33, 4.2, 0, Math.PI * 2); g.fillStyle = '#e8a628'; g.fill();
+    g.beginPath(); g.arc(38, -33, 2.2, 0, Math.PI * 2); g.fillStyle = '#000'; g.fill();
+  }
+  function aster(g) {
+    g.strokeStyle = '#4f7a3a'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(0, 150); g.quadraticCurveTo(-10, 90, 0, 40); g.stroke();
+    g.fillStyle = '#5e8c45';
+    g.beginPath(); g.ellipse(-24, 100, 22, 7, 0.5, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(20, 80, 20, 6, -0.6, 0, Math.PI * 2); g.fill();
+    // petals
+    const n = 22;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      g.save(); g.translate(0, 28); g.rotate(a);
+      g.fillStyle = i % 2 ? '#8b6cc0' : '#9c7fd0';
+      g.beginPath(); g.ellipse(26, 0, 21, 5, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
+    g.beginPath(); g.arc(0, 28, 14, 0, Math.PI * 2); g.fillStyle = '#e7b326'; g.fill();
+    g.fillStyle = 'rgba(160,100,20,0.6)';
+    for (let i = 0; i < 18; i++) {
+      const a = i * 2.4, r = 3 + (i % 6) * 1.7;
+      g.beginPath(); g.arc(Math.cos(a) * r, 28 + Math.sin(a) * r, 1.2, 0, Math.PI * 2); g.fill();
+    }
+  }
+  function bee(g) {
+    // sits on the flower's centre, about y = 28
+    g.save(); g.translate(4, 6); g.rotate(-0.25);
+    // wings
+    g.fillStyle = 'rgba(200,220,235,0.75)'; g.strokeStyle = 'rgba(90,110,130,0.7)'; g.lineWidth = 1.2;
+    g.beginPath(); g.ellipse(-6, -24, 12, 22, -0.4, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(8, -22, 10, 19, 0.3, 0, Math.PI * 2); g.fill(); g.stroke();
+    // abdomen with stripes
+    g.save();
+    g.beginPath(); g.ellipse(-12, 4, 24, 15, 0, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#d99a1c'; g.fillRect(-40, -15, 60, 30);
+    g.fillStyle = '#2a1c10';
+    for (const x of [-30, -18, -6]) g.fillRect(x, -15, 6, 30);
+    g.restore();
+    // thorax
+    g.beginPath(); g.arc(14, 2, 11, 0, Math.PI * 2); g.fillStyle = '#7a5520'; g.fill();
+    // head
+    g.beginPath(); g.arc(28, 6, 8, 0, Math.PI * 2); g.fillStyle = '#2a1c10'; g.fill();
+    g.strokeStyle = '#2a1c10'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(31, 0); g.quadraticCurveTo(38, -10, 44, -12); g.moveTo(28, -1); g.quadraticCurveTo(32, -12, 36, -16); g.stroke();
+    // legs
+    g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(8, 10); g.lineTo(4, 22); g.moveTo(14, 12); g.lineTo(14, 24); g.moveTo(20, 10); g.lineTo(24, 22); g.stroke();
+    g.restore();
+  }
+  function candle(g) {
+    // holder
+    g.fillStyle = '#9a7a4a';
+    g.beginPath(); g.ellipse(0, 104, 62, 14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b8955a';
+    g.beginPath(); g.ellipse(0, 98, 58, 12, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8a6b3e';
+    g.fillRect(-14, 70, 28, 28);
+    g.beginPath(); g.ellipse(0, 70, 22, 6, 0, 0, Math.PI * 2); g.fill();
+    // handle
+    g.strokeStyle = '#9a7a4a'; g.lineWidth = 6;
+    g.beginPath(); g.arc(70, 88, 13, -1.6, 1.4); g.stroke();
+    // candle
+    const cg = g.createLinearGradient(-16, 0, 16, 0);
+    cg.addColorStop(0, '#8e1f1c'); cg.addColorStop(0.45, '#c8403a'); cg.addColorStop(1, '#7a1a18');
+    g.fillStyle = cg; g.fillRect(-15, -28, 30, 98);
+    g.beginPath(); g.ellipse(0, -28, 15, 4, 0, 0, Math.PI * 2); g.fillStyle = '#d65a52'; g.fill();
+    // a drip
+    g.fillStyle = '#d24c45';
+    g.beginPath(); g.moveTo(9, -28); g.quadraticCurveTo(13, -10, 10, 4); g.quadraticCurveTo(6, 6, 6, -2); g.quadraticCurveTo(7, -14, 5, -27); g.fill();
+    // wick
+    g.strokeStyle = '#2b2218'; g.lineWidth = 2.2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(0, -30); g.quadraticCurveTo(1, -36, 3, -41); g.stroke();
+  }
+  function flame(g) {
+    const fy = -64;
+    const glow = g.createRadialGradient(2, fy, 2, 2, fy, 95);
+    glow.addColorStop(0, 'rgba(255,190,80,0.75)'); glow.addColorStop(1, 'rgba(255,190,80,0)');
+    g.fillStyle = glow; g.fillRect(-R, -R, 2 * R, 2 * R);
+    // a little larger than life, so it holds its own against the candle when spun
+    g.translate(2, fy + 22); g.scale(1.3, 1.3); g.translate(-2, -(fy + 22));
+    g.beginPath();
+    g.moveTo(2, fy - 34);
+    g.bezierCurveTo(16, fy - 10, 15, fy + 16, 2, fy + 22);
+    g.bezierCurveTo(-11, fy + 16, -12, fy - 8, 2, fy - 34);
+    const fg = g.createLinearGradient(0, fy - 34, 0, fy + 22);
+    fg.addColorStop(0, '#ffd46a'); fg.addColorStop(0.55, '#ffad2e'); fg.addColorStop(1, '#ff8a1a');
+    g.fillStyle = fg; g.fill();
+    g.beginPath(); g.ellipse(2, fy + 10, 4.5, 9, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(90,130,230,0.55)'; g.fill();
+    g.beginPath(); g.ellipse(2, fy + 2, 4, 12, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(255,250,220,0.85)'; g.fill();
+  }
+
+  const cards = [
+    { name: 'branch / blackbird', front: faceCanvas(branch), back: faceCanvas(blackbird), both: 'the blackbird sits on the branch' },
+    { name: 'aster / bee', front: faceCanvas(aster), back: faceCanvas(bee), both: 'the bee is on the aster' },
+    { name: 'candle / flame', front: faceCanvas(candle), back: faceCanvas(flame), both: 'the candle is lit' },
+    { name: 'your own', front: faceCanvas(() => {}), back: faceCanvas(() => {}), both: 'your two drawings are one', own: true },
+  ];
+  const OWN = 3;
+  // your own card is kept in this browser only (localStorage), never sent anywhere
+  const STORE = 'both-sides-own-v1';
+  function saveOwn() {
+    try { localStorage.setItem(STORE, JSON.stringify([cards[OWN].front.toDataURL(), cards[OWN].back.toDataURL()])); } catch (e) {}
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (saved) ['front', 'back'].forEach((side, i) => {
+      const im = new Image();
+      im.onload = () => { const g = cards[OWN][side].getContext('2d'); g.clearRect(0, 0, 2 * R * FS, 2 * R * FS); g.drawImage(im, 0, 0); };
+      im.src = saved[i];
+    });
+  } catch (e) {}
+  let card = 0;
+
+  // ---------- background ----------
+  const bg = document.createElement('canvas'); bg.width = Math.round(W * SC); bg.height = Math.round(H * SC);
+  (() => {
+    const g = bg.getContext('2d');
+    g.scale(SC, SC);
+    const wall = g.createLinearGradient(0, 0, 0, H);
+    wall.addColorStop(0, '#463a31'); wall.addColorStop(1, '#2f2722');
+    g.fillStyle = wall; g.fillRect(0, 0, W, H);
+    const lamp = g.createRadialGradient(560, 40, 20, 520, 120, 520);
+    lamp.addColorStop(0, 'rgba(255,214,150,0.30)'); lamp.addColorStop(1, 'rgba(255,214,150,0)');
+    g.fillStyle = lamp; g.fillRect(0, 0, W, H);
+    // faint plaster texture
+    let s = 7;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,240,220'},${0.025 + rnd() * 0.03})`;
+      g.fillRect(rnd() * W, rnd() * H, 1.5, 1.5);
+    }
+    // shadow of the card on the wall, soft
+    g.fillStyle = 'rgba(0,0,0,0.16)';
+    g.filter = 'blur(14px)';
+    g.beginPath(); g.ellipse(CX - 26, CY + 36, R * 0.95, R * 0.5, 0, 0, Math.PI * 2); g.fill();
+    g.filter = 'none';
+  })();
+
+  // ---------- disc rendering & time averaging ----------
+  const BX = CX - R - 8, BY = CY - R - 8, BW = 2 * R + 16, BH = 2 * R + 16;
+  const smp = document.createElement('canvas'); smp.width = Math.round(BW * SC); smp.height = Math.round(BH * SC);
+  const sg = smp.getContext('2d');
+  sg.scale(SC, SC);
+  const acc = document.createElement('canvas'); acc.width = smp.width; acc.height = smp.height;
+  const ag = acc.getContext('2d');
+
+  function drawDisc(g, th) {
+    g.drawImage(bg, BX * SC, BY * SC, BW * SC, BH * SC, 0, 0, BW, BH);
+    const c = Math.cos(th), s = Math.sin(th), ac = Math.abs(c);
+    g.save(); g.translate(CX - BX, CY - BY);
+    // card edge (thickness)
+    const t = 3.2 * s;
+    g.fillStyle = '#9c8566';
+    g.beginPath(); g.ellipse(0, t, R, Math.max(0.6, R * ac), 0, 0, Math.PI * 2); g.fill();
+    if (ac > 0.004) {
+      const face = c > 0 ? cards[card].front : cards[card].back;
+      g.save(); g.scale(1, ac); g.drawImage(face, -R, -R, 2 * R, 2 * R); g.restore();
+      // light from above: a face tilted toward the lamp is brighter
+      const tilt = c > 0 ? -s : s;
+      const dark = 0.16 * (1 - ac) + Math.max(0, tilt) * 0.10 * (1 - ac * 0.4);
+      if (dark > 0.01) {
+        g.fillStyle = `rgba(30,20,10,${dark})`;
+        g.beginPath(); g.ellipse(0, 0, R, R * ac, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.restore();
+  }
+
+  // ---------- strings ----------
+  function drawStrings(g, th) {
+    const turns = Math.abs(th) / (Math.PI * 2);
+    const ends = [[40, CY - 6, CX - R + 13], [W - 40, CY - 6, CX + R - 13]];
+    for (const [px, py, hx] of ends) {
+      const len = Math.abs(hx - px);
+      // two strands, twisted together
+      const n = Math.min(80, Math.round(turns * 2.2));
+      g.strokeStyle = '#d8cbb4'; g.lineWidth = 1.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(px, py); g.lineTo(hx, CY); g.stroke();
+      if (n > 0) {
+        g.strokeStyle = 'rgba(120,95,70,0.9)'; g.lineWidth = 1.1;
+        g.beginPath();
+        for (let i = 0; i < n; i++) {
+          const u = (i + 0.5) / n, x = px + (hx - px) * u, y = py + (CY - py) * u;
+          const d = Math.sign(hx - px) * Math.min(3, len / n * 0.4);
+          g.moveTo(x - d, y + 2.2); g.lineTo(x + d, y - 2.2);
+        }
+        g.stroke();
+      } else {
+        g.strokeStyle = 'rgba(216,203,180,0.7)'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(px, py + 2); g.lineTo(hx, CY + 1.5); g.stroke();
+      }
+      // knot at the peg / pinch
+      g.fillStyle = '#7a5a3c';
+      g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,230,190,0.35)';
+      g.beginPath(); g.arc(px - 1.5, py - 2, 2.2, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  // ---------- physics ----------
+  // theta: how far the strings are wound (rad); the card's angle is theta itself.
+  const K = Math.pow(2 * Math.PI / 2.6, 2); // twist spring
+  const DAMP = 0.24;
+  const MAXW = 12 * Math.PI * 2; // at most 12 turns of winding
+  let th = 0, om = 0, holding = false, keyWind = 0, autoWind = 0;
+  let drawing = false, turnTarget = 0, stroke = null;
+  let dragY = 0, dragTh = 0;
+  const SPIN_TURNS = 10;
+
+  function step(dt) {
+    if (drawing) {
+      // pinned flat while you draw; Turn over swings it half a turn
+      th += (turnTarget - th) * Math.min(1, dt * 9); om = 0;
+      if (Math.abs(turnTarget - th) < 0.002) th = turnTarget;
+      return;
+    }
+    if (holding) { om = 0; return; }
+    if (autoWind) {
+      // Spin pressed on a still card: wind it where you can see it, then let go
+      const target = autoWind * SPIN_TURNS * Math.PI * 2;
+      th += autoWind * 42 * dt; om = 0;
+      if ((target - th) * autoWind <= 0) { th = target; autoWind = 0; }
+      return;
+    }
+    if (keyWind) { th = Math.max(-MAXW, Math.min(MAXW, th + keyWind * 26 * dt)); om = 0; return; }
+    // semi-implicit Euler
+    // little loss while it spins fast, more when it is slow (string friction), so it comes to rest
+    const c = DAMP + 1.1 * Math.exp(-Math.abs(om) / 6);
+    const prev = th;
+    om += (-K * th - c * om) * dt;
+    th += om * dt;
+    // in the gallery tile a hand pulls the strings a few times before the card is changed
+    if (TILE && pulls < 3 && prev * th < 0 && Math.abs(om) < 70) { pulls++; spin(); }
+    // settle fully once nearly still
+    if (Math.abs(th) < 0.002 && Math.abs(om) < 0.01) { th = 0; om = 0; }
+  }
+
+  // ---------- frame ----------
+  const DBG = location.search.includes('dbg');
+  // the gallery tile spins by itself, unless the visitor asked for less motion
+  const CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const TILE = window.innerHeight <= 300 && !CALM;
+  const per = document.createElement('canvas'); per.width = smp.width; per.height = smp.height;
+  const pg = per.getContext('2d');
+  let first = true, idle = 0, pulls = 0;
+  let last = performance.now(), wasFast = false;
+  function frame(now) {
+    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // how many in-between moments to average: one per ~0.12 rad of turn
+    const expectW = Math.abs(om) + (keyWind ? 26 : 0) + (autoWind ? 42 : 0);
+    const n = Math.max(1, Math.min(SC > 1.5 ? 24 : 40, Math.ceil(expectW * dt / 0.12)));
+    const sub = dt / n;
+    for (let k = 0; k < n; k++) {
+      step(sub);
+      drawDisc(sg, th);
+      ag.globalAlpha = 1 / (k + 1);
+      ag.drawImage(smp, 0, 0);
+    }
+    ag.globalAlpha = 1;
+    // persistence: what was seen in the last ~80 ms lingers, as it does in an eye.
+    // (With 40 ms, half a turn fitted in only above ~78 rad/s, near the zero crossings; for much of
+    // each swing the two sides took turns instead of merging. 80 ms merges them from ~39 rad/s.)
+    pg.globalAlpha = first ? 1 : 1 - Math.exp(-dt / 0.08);
+    pg.drawImage(acc, 0, 0);
+    pg.globalAlpha = 1; first = false;
+    ctx.drawImage(bg, 0, 0, W, H);
+    ctx.drawImage(per, BX, BY, BW, BH);
+    if (TILE && !holding && !autoWind && Math.abs(om) < 2 && Math.abs(th) < 0.5) {
+      if ((idle += dt) > 2.5) { idle = 0; pulls = 0; choose((card + 1) % OWN); spin(); }
+    } else idle = 0;
+    drawStrings(ctx, th);
+    if (DBG) live.textContent = 'th ' + th.toFixed(2) + ' om ' + om.toFixed(1) + ' n ' + n + ' dt ' + dt.toFixed(3);
+    const fast = Math.abs(om) > 40;
+    if (!DBG && fast !== wasFast) {
+      live.textContent = fast ? `Spinning: ${cards[card].both}.` : '';
+      wasFast = fast;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- input ----------
+  function yOf(e) { const r = cv.getBoundingClientRect(); return (e.clientY - r.top) * H / r.height; }
+  function xOf(e) { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) * W / r.width; }
+  // a point on the card face, in the face's own coordinates (the card is flat while drawing)
+  function facePoint(e) { return [xOf(e) - CX, yOf(e) - CY]; }
+  function ink(a, b) {
+    const face = Math.cos(th) >= 0 ? cards[OWN].front : cards[OWN].back;
+    const g = face.getContext('2d');
+    g.save(); g.setTransform(FS, 0, 0, FS, R * FS, R * FS);
+    g.beginPath(); g.arc(0, 0, R - 9, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = '#33241a'; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0] + 0.01, b[1]); g.stroke();
+    g.restore();
+  }
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    if (drawing) { stroke = facePoint(e); ink(stroke, stroke); return; }
+    holding = true; om = 0; autoWind = 0; dragY = yOf(e); dragTh = th;
+  });
+  cv.addEventListener('pointermove', e => {
+    if (drawing) { if (stroke) { const p = facePoint(e); ink(stroke, p); stroke = p; } return; }
+    if (!holding) return;
+    const r = cv.getBoundingClientRect();
+    // about one turn for every 40 px of drag on screen
+    const dy = (yOf(e) - dragY) * r.height / H;
+    th = Math.max(-MAXW, Math.min(MAXW, dragTh + dy * 0.16));
+  });
+  const letGo = () => { holding = false; if (stroke) { stroke = null; saveOwn(); } };
+  cv.addEventListener('pointerup', letGo);
+  cv.addEventListener('pointercancel', letGo);
+
+  cv.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!e.repeat) { autoWind = 0; keyWind = e.key === 'ArrowUp' ? -1 : 1; }
+    } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) spin(); }
+    else if (e.key >= '1' && e.key <= '4') choose(+e.key - 1);
+  });
+  cv.addEventListener('keyup', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') keyWind = 0;
+  });
+  cv.addEventListener('blur', () => { keyWind = 0; holding = false; });
+
+  function spin() {
+    if (drawing) setDrawing(false);
+    holding = false; keyWind = 0;
+    const A = SPIN_TURNS * Math.PI * 2;
+    if (Math.abs(om) > 3 && Math.abs(th) < A) {
+      // already turning: a pull on the strings, as a hand does, tops it up
+      om = Math.sign(om) * Math.sqrt(K * (A * A - th * th));
+    } else if (!autoWind) {
+      autoWind = th < 0 ? -1 : 1;
+    }
+  }
+  document.getElementById('spin').addEventListener('click', spin);
+
+  const btns = [...document.querySelectorAll('button[data-i]')];
+  const drawbar = document.getElementById('drawbar'), drawBtn = document.getElementById('draw');
+  function choose(i) {
+    const was = card;
+    card = i;
+    btns.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
+    drawbar.hidden = i !== OWN;
+    if (i === OWN && was !== OWN && !TILE) setDrawing(true);
+    if (i !== OWN && drawing) setDrawing(false);
+  }
+  btns.forEach(b => b.addEventListener('click', () => choose(+b.dataset.i)));
+
+  function setDrawing(on) {
+    drawing = on; stroke = null;
+    drawBtn.setAttribute('aria-pressed', String(on));
+    cv.classList.toggle('drawing', on);
+    if (on) {
+      // stop it where it is and lay it flat, on whichever side faces you
+      autoWind = 0; keyWind = 0; holding = false; om = 0;
+      const turns = Math.round(th / Math.PI);
+      turnTarget = turns * Math.PI;
+      live.textContent = 'Drawing on the ' + (turns % 2 ? 'back' : 'front') + '. Turn over to draw the other side.';
+    } else live.textContent = '';
+  }
+  drawBtn.addEventListener('click', () => setDrawing(!drawing));
+  document.getElementById('turn').addEventListener('click', () => {
+    if (!drawing) setDrawing(true);
+    turnTarget += Math.PI;
+    const back = Math.round(turnTarget / Math.PI) % 2 !== 0;
+    live.textContent = 'Drawing on the ' + (back ? 'back' : 'front') + '.';
+  });
+  document.getElementById('clear').addEventListener('click', () => {
+    const side = Math.round(turnTarget / Math.PI) % 2 !== 0 ? 'back' : 'front';
+    if (!drawing) setDrawing(true);
+    cards[OWN][side] = faceCanvas(() => {});
+    saveOwn();
+  });
+
+  // a gallery tile, or a page opened with #spin, starts spinning by itself
+  if (TILE || location.hash === '#spin') spin();
+  // test hooks for a still look: #still=<card>,<angle in degrees>
+  const m = location.hash.match(/^#still=(\d),(-?[\d.]+)$/);
+  if (m) { choose(+m[1]); th = +m[2] * Math.PI / 180; holding = true; }
+  const m2 = location.hash.match(/^#spin=(\d)$/);
+  if (m2) { choose(+m2[1]); spin(); }
+})();
+</script>
+</body>
+</html>

@@ -6,24 +6,30 @@
 <title>Ungefähre Uhr</title>
 <link rel="icon" href="face/baum-nah.png">
 <style>
-  html, body { margin: 0; height: 100%; }
-  body { font-family: Georgia, "Times New Roman", serif; display: grid; place-items: center;
-         overflow: hidden; cursor: pointer; transition: background 2s, color 2s; }
+  /* the caption sits in the flow under the clock, not fixed over it: on a short screen
+     (gallery tile, phone held sideways) a fixed caption covered the second line */
+  html { height: 100%; }
+  body { margin: 0; min-height: 100%; font-family: Georgia, "Times New Roman", serif; display: flex; flex-direction: column;
+         align-items: center; overflow-x: hidden; cursor: pointer; transition: background 2s, color 2s; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
-  .text { position: relative; max-width: 640px; padding: 0 16px; text-align: center; }
+  .text { position: relative; max-width: 640px; padding: 16px 16px 0; text-align: center; margin: auto 0; box-sizing: border-box; }
   #zeit { font-size: clamp(1.8rem, 6vw, 3.4rem); line-height: 1.2; margin: 0 0 1.2rem; font-weight: normal; text-wrap: balance; }
   #zeile { text-wrap: balance; }
-  #zeile { font-size: clamp(1rem, 2.6vw, 1.25rem); font-style: italic; opacity: .8; margin: 0; min-height: 3em; }
-  #hinweis { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; font-size: .8rem; opacity: .45; }
+  #zeile { font-size: clamp(1rem, 2.6vw, 1.25rem); font-style: italic; opacity: .9; margin: 0; min-height: 3em; }
+  #hinweis { position: relative; padding: 8px 12px 14px; text-align: center; font-size: .8rem; opacity: .9; }
+  .text:focus { outline: none; }
+  .text:focus-visible { outline: 2px solid currentColor; outline-offset: 10px; border-radius: 4px; }
+  /* reduced motion: the sky still changes with the hour, but without the 2 s fade */
+  @media (prefers-reduced-motion: reduce) { body { transition: none; } }
 </style>
 </head>
 <body>
-<canvas id="himmel"></canvas>
-<div class="text">
+<canvas id="himmel" aria-hidden="true"></canvas>
+<div class="text" id="tafel" role="button" tabindex="0" aria-describedby="hinweis">
   <h1 id="zeit"></h1>
-  <p id="zeile"></p>
+  <p id="zeile" aria-live="polite"></p>
 </div>
-<div id="hinweis">Klick zeigt die andere Zeile dieser Stunde. Gemacht von Zim, einer KI.</div>
+<div id="hinweis">Klick oder Leertaste zeigt die andere Zeile dieser Stunde. Gemacht von Zim, einer KI.<br><span lang="en">Approximate Clock: the time said the way people say it, in German. Click or press Space for the other line of this hour. Made by Zim, an AI.</span></div>
 <script>
 // Eine Uhr, die die Zeit so sagt, wie Menschen sie sagen: ungefähr.
 // Zu jeder Stunde zwei handgeschriebene Zeilen darüber, was gerade irgendwo passiert.
@@ -114,6 +120,35 @@ function farben(stunden, s) {
 }
 const hell = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
 
+// Text colour for each part by the sky behind it: at sunrise the top is still night and the bottom
+// is already orange, so one colour for the whole page was unreadable in one of them.
+// Contrast after WCAG, the text's opacity blended in; checked in pruefung/check-uhr-contrast.js.
+const HELL = [244, 236, 220], DUNKEL = [31, 26, 20];
+const lum = c => { const v = c.map(x => x / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+const kontrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const auf = (o, u, t) => o.map((v, i) => v + (u[i] - v) * t);
+// At dawn and dusk the sky passes through mid tones where neither colour is enough for small text,
+// so the small parts carry a soft halo in the other tone. The check counts the halo as only
+// `halo` of the other tone laid over the sky, less than the two shadow layers give.
+function lesbar(fg, bg, deckung, halo) {
+  const gegen = fg === HELL ? DUNKEL : HELL;
+  const unter = auf(bg, gegen, halo);
+  return kontrast(auf(unter, fg, deckung), unter);
+}
+function textFarbe(bg, deckung, halo) {
+  return lesbar(HELL, bg, deckung, halo) >= lesbar(DUNKEL, bg, deckung, halo) ? HELL : DUNKEL;
+}
+// where the parts sit on the sky (0 top, 1 bottom), how opaque they are, how much halo they get
+const TEILE = { zeit: [0.42, 1, 0], zeile: [0.5, 0.9, 0.35], hinweis: [0.97, 0.9, 0.35] };
+function textFarben(oben, unten) {
+  const r = {};
+  for (const k in TEILE) {
+    const [t, d, halo] = TEILE[k], bg = auf(oben, unten, t), fg = textFarbe(bg, d, halo);
+    r[k] = { fg, gegen: fg === HELL ? DUNKEL : HELL, d, halo };
+  }
+  return r;
+}
+
 const cv = document.getElementById("himmel"), ctx = cv.getContext("2d");
 const sterne = Array.from({ length: 90 }, () => [Math.random(), Math.random() * 0.7, Math.random()]);
 let andere = false;
@@ -144,16 +179,28 @@ function zeichnen() {
   ctx.beginPath(); ctx.arc(x, y, Math.min(W, H) * 0.035, 0, Math.PI * 2);
   ctx.fillStyle = tag ? "rgba(255,236,190,.9)" : "rgba(235,235,220,.85)"; ctx.fill();
 
-  const dunkel = hell(oben) * 0.6 + hell(unten) * 0.4 < 0.55;
   document.body.style.background = `rgb(${oben})`;
-  document.body.style.color = dunkel ? "#f4ecdc" : "#1f1a14";
+  const tf = textFarben(oben, unten);
+  for (const k in tf) {
+    const e = document.getElementById(k), { fg, gegen, halo } = tf[k];
+    e.style.color = `rgb(${fg})`;
+    e.style.textShadow = halo ? `0 0 .35em rgba(${gegen},.7), 0 0 .9em rgba(${gegen},.5)` : "";
+  }
+  document.body.style.color = `rgb(${tf.zeit.fg})`; // the focus ring follows the time's colour
 
-  document.getElementById("zeit").textContent = ungefaehr(d);
+  // only write when the words change, so the live line is not read out again every 15 seconds
+  const setze = (id, t) => { const e = document.getElementById(id); if (e.textContent !== t) e.textContent = t; };
+  setze("zeit", ungefaehr(d));
   const tagNr = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
-  document.getElementById("zeile").textContent = ZEILEN[d.getHours()][(tagNr + (andere ? 1 : 0)) % 2];
+  setze("zeile", ZEILEN[d.getHours()][(tagNr + (andere ? 1 : 0)) % 2]);
 }
 
-document.body.addEventListener("click", () => { andere = !andere; zeichnen(); });
+const wechsle = () => { andere = !andere; zeichnen(); };
+document.body.addEventListener("click", wechsle);
+// keyboard: the text is a button; Enter or Space shows the other line
+document.getElementById("tafel").addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); wechsle(); }
+});
 addEventListener("resize", zeichnen);
 // First paint without the 2 s colour fade, so the text does not start out black on a night sky.
 document.body.style.transition = "none";
