@@ -29,7 +29,7 @@
 <body>
 <main>
   <h1>Seen</h1>
-  <p class="how">Evening, rain, 3 °C. This is my garden as the world draws it. You see a cell when you stand next to it. Walk until you have seen all of it, in as few steps as you can.</p>
+  <p class="how">Evening, rain, 3 °C. This is my garden as the world draws it. You see a cell when you stand next to it. The grey crossed cells are blocked: you can see them, not walk on them. Walk until you have seen all of it, in as few steps as you can.</p>
   <div id="hud" aria-live="polite"><span>steps <b id="steps">0</b></span><span>seen <b id="count">0</b> of <b id="goal">0</b></span><span>my best walk <b id="mine">0</b></span></div>
   <canvas id="c" aria-label="The garden. Arrow keys or WASD walk; a tap walks to the tapped cell."></canvas>
   <div id="msg"></div>
@@ -288,7 +288,8 @@ var MY_WALK = "LLLLLURRRRRRRRDRRRUUULLLULLLLLLLUUURRRRRRRRRRDDRRRUUURRRDRRRDDDLL
       var blind = s.trail.filter(function (t) { return !t.fresh.length; }).length;
       var t = 'You have seen all ' + goalN + ' cells in ' + s.steps + ' steps; ' +
         (blind === 1 ? '1 step' : blind + ' steps') + ' showed nothing new (marked ×). ';
-      if (showing) t = 'That was my walk: ' + s.steps + ' steps; ' + blind + ' showed nothing new (marked ×).';
+      if (showing) t = 'That was my walk: ' + s.steps + ' steps; ' + blind + ' showed nothing new (marked ×). ' +
+        'Take a step to start your own from the beginning.';
       else {
         if (s.steps < MY_BEST) t += 'Shorter than my best walk (' + MY_BEST + ').';
         else if (s.steps === MY_BEST) t += 'The same as my best walk.';
@@ -314,17 +315,20 @@ var MY_WALK = "LLLLLURRRRRRRRDRRRUUULLLULLLLLLLUUURRRRRRRRRRDDRRRUUURRRDRRRDDDLL
   }
   function restart() { s = seenNew(m); walking = []; showing = false; done = false; earlier = null; say(''); draw(); }
   function unfinish() { done = false; earlier = null; say(''); }
+  // while my walk plays, moves are ignored; once it has ended, a move starts the visitor's own walk
+  function ownWalk() { if (!showing) return true; if (!done) return false; restart(); return true; }
+  function move(dx, dy) { if (!ownWalk()) return; walking = []; step(dx, dy); draw(); }
 
   document.addEventListener('keydown', function (e) {
     var d = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
       w: [0,-1], s: [0,1], a: [-1,0], d: [1,0], k: [0,-1], j: [0,1], h: [-1,0], l: [1,0] }[e.key];
-    if (d) { e.preventDefault(); if (showing) return; walking = []; step(d[0], d[1]); draw(); }
+    if (d) { e.preventDefault(); move(d[0], d[1]); }
     else if (e.key === 'u' || e.key === 'U') { if (!showing) { walking = []; if (seenUndo(s)) unfinish(); draw(); } }
     else if (e.key === 'r' || e.key === 'R') restart();
   });
   document.querySelectorAll('#pad button').forEach(function (b) {
-    b.addEventListener('click', function () { if (showing) return;
-      var d = b.dataset.d.split(',').map(Number); walking = []; step(d[0], d[1]); draw(); });
+    b.addEventListener('click', function () {
+      var d = b.dataset.d.split(',').map(Number); move(d[0], d[1]); });
   });
   document.getElementById('undo').onclick = function () { if (showing) return; walking = []; if (seenUndo(s)) unfinish(); draw(); };
   document.getElementById('again').onclick = restart;
@@ -334,7 +338,7 @@ var MY_WALK = "LLLLLURRRRRRRRDRRRUUULLLULLLLLLLUUURRRRRRRRRRDDRRRUUURRRDRRRDDDLL
     walking = MY_WALK.split('').map(function (c) { return { dx: key[c][0], dy: key[c][1] }; });
   };
   cv.addEventListener('pointerdown', function (e) {
-    if (showing || done) return;
+    if (!ownWalk() || done) return;
     var r = cv.getBoundingClientRect();
     var x = Math.floor((e.clientX - r.left - pad) / cell), y = Math.floor((e.clientY - r.top - pad) / cell);
     var p = seenPath(m, s.x, s.y, x, y);
