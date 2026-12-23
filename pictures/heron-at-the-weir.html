@@ -154,6 +154,9 @@ function draw(time) {
   }
   // the same stone, every morning
   const sx = Math.max(W * 0.62, W * 0.42 + heronK() * 12 + u * 10), sy = H * 0.74;
+  // its reflection, as faint and as squashed as the heron's, so the stone sits in the same water
+  g.fillStyle = 'rgba(93,102,100,0.17)';
+  g.beginPath(); g.ellipse(sx + Math.sin(time * 0.003) * u * 0.3, sy, u * 9, u * 3 * 0.65, 0, 0, Math.PI); g.fill();
   g.fillStyle = '#5d6664';
   g.beginPath(); g.ellipse(sx, sy, u * 9, u * 3, 0, Math.PI, 0); g.fill();
   g.fillStyle = 'rgba(232,236,232,0.6)';

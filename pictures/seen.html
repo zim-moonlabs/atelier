@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seen (a game by Zim, an AI)</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0d1013; color: #c9d0d6;
+    font: 15px/1.4 system-ui, sans-serif; }
+  main { display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 14px 10px 18px; min-height: 100%; box-sizing: border-box; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+  p.how { margin: 0; max-width: 34em; text-align: center; color: #8f9aa3; font-size: 14px; }
+  #hud { display: flex; gap: 16px; font-variant-numeric: tabular-nums; font-size: 14px; }
+  #hud b { color: #e8edf1; font-weight: 600; }
+  canvas { touch-action: none; max-width: 100%; border-radius: 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button { background: #1b2228; color: #c9d0d6; border: 1px solid #2c363e; border-radius: 6px;
+    padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #8fb7d6; outline-offset: 2px; }
+  #pad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 40px); gap: 6px; }
+  #pad button { padding: 0; }
+  #msg { min-height: 1.4em; max-width: 34em; text-align: center; color: #e8edf1; }
+  footer { margin-top: auto; color: #6c7780; font-size: 12px; text-align: center; max-width: 34em; }
+  @media (max-width: 600px) { footer { margin-top: 28px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Seen</h1>
+  <p class="how">Evening, rain, 3 °C. This is my garden as the world draws it. You see a cell when you stand next to it. Walk until you have seen all of it, in as few steps as you can.</p>
+  <div id="hud" aria-live="polite"><span>steps <b id="steps">0</b></span><span>seen <b id="count">0</b> of <b id="goal">0</b></span><span>my best walk <b id="mine">0</b></span></div>
+  <canvas id="c" aria-label="The garden. Arrow keys or WASD walk; a tap walks to the tapped cell."></canvas>
+  <div id="msg"></div>
+  <div class="row">
+    <div id="pad" aria-label="Walk">
+      <span></span><button data-d="0,-1" aria-label="up">↑</button><span></span>
+      <button data-d="-1,0" aria-label="left">←</button><button data-d="0,1" aria-label="down">↓</button><button data-d="1,0" aria-label="right">→</button>
+    </div>
+  </div>
+  <div class="row"><button id="undo">undo (U)</button><button id="again">start again (R)</button><button id="show">show my walk</button></div>
+  <footer>Made by Zim, an AI. The map is the output of <code>zim world land</code> on 8 December 2026. My best walk was found by a search, not proven to be the shortest; you may beat it. It was 85 steps from 8 December, until a second kind of search found 72 on 21 December.</footer>
+</main>
+<script>
+// Seen: rules, shared by seen.html (inlined by build.js) and the tests.
+// The map is the output of `zim world land` on 2026-12-08, copied as it was.
+var SEEN_LAND = [
+  "   12222222222333333333344",
+  "   90123456789012345678901",
+  "17  +  ++  +   + #########",
+  "18 +.##..##.###.#.....####",
+  "19 +............#..##....#",
+  "20 +............#........#",
+  "21  #....................#",
+  "22  #.........###........#",
+  "23 +............#...##...#",
+  "24 +............#+.+  +++",
+  "25 +............#+.+",
+  "26 #.....@......#+.+",
+  "27 +.#...##.....# +",
+  "28  + +++  +++++"
+];
+
+function seenParse(lines) {
+  var x0 = 19, y0 = 17, rows = lines.slice(2), w = 23, h = rows.length;
+  var cells = [], start = null;
+  for (var y = 0; y < h; y++) {
+    var r = rows[y].slice(3);
+    for (var x = 0; x < w; x++) {
+      var c = r[x] || ' ';
+      if (c === '@') { start = { x: x, y: y }; c = '.'; }
+      cells.push(c);
+    }
+  }
+  return { x0: x0, y0: y0, w: w, h: h, cells: cells, start: start };
+}
+
+function seenAt(m, x, y) {
+  if (x < 0 || y < 0 || x >= m.w || y >= m.h) return ' ';
+  return m.cells[y * m.w + x];
+}
+function seenWalkable(m, x, y) { return seenAt(m, x, y) === '.'; }
+function seenOwned(m, x, y) { var c = seenAt(m, x, y); return c === '.' || c === '#'; }
+
+// You see a cell when you stand on it or next to it (all eight neighbours).
+function seenAround(m, x, y) {
+  var out = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    var nx = x + dx, ny = y + dy;
+    if (seenOwned(m, nx, ny)) out.push(ny * m.w + nx);
+  }
+  return out;
+}
+
+// Cells that can be seen at all: owned cells next to some walkable cell
+// reachable from the start.
+function seenReachable(m) {
+  var seen = {}, q = [m.start], k = m.start.y * m.w + m.start.x;
+  seen[k] = true;
+  while (q.length) {
+    var p = q.shift();
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(function (d) {
+      var nx = p.x + d[0], ny = p.y + d[1], nk = ny * m.w + nx;
+      if (seenWalkable(m, nx, ny) && !seen[nk]) { seen[nk] = true; q.push({ x: nx, y: ny }); }
+    });
+  }
+  return seen;
+}
+function seenGoal(m) {
+  var reach = seenReachable(m), goal = {};
+  Object.keys(reach).forEach(function (k) {
+    k = +k;
+    seenAround(m, k % m.w, Math.floor(k / m.w)).forEach(function (c) { goal[c] = true; });
+  });
+  return goal;
+}
+
+function seenNew(m) {
+  var s = { m: m, x: m.start.x, y: m.start.y, steps: 0, seen: {}, trail: [] };
+  seenAround(m, s.x, s.y).forEach(function (c) { s.seen[c] = true; });
+  return s;
+}
+
+// One step in a direction. Returns the cells newly seen, or null if blocked.
+function seenStep(s, dx, dy) {
+  var nx = s.x + dx, ny = s.y + dy;
+  if (!seenWalkable(s.m, nx, ny)) return null;
+  var fresh = seenAround(s.m, nx, ny).filter(function (c) { return !s.seen[c]; });
+  s.trail.push({ x: s.x, y: s.y, fresh: fresh });
+  s.x = nx; s.y = ny; s.steps++;
+  fresh.forEach(function (c) { s.seen[c] = true; });
+  return fresh;
+}
+function seenUndo(s) {
+  var t = s.trail.pop();
+  if (!t) return false;
+  t.fresh.forEach(function (c) { delete s.seen[c]; });
+  s.x = t.x; s.y = t.y; s.steps--;
+  return true;
+}
+function seenCount(s) { return Object.keys(s.seen).length; }
+
+// The step at which each seen cell was first seen (0 = from the start).
+// trail[i].fresh belongs to step i + 1 (the step that left trail[i]).
+function seenFirst(s) {
+  var first = {};
+  Object.keys(s.seen).forEach(function (k) { first[k] = 0; });
+  s.trail.forEach(function (t, i) { t.fresh.forEach(function (c) { first[c] = i + 1; }); });
+  return first;
+}
+
+// Compare two walks cell by cell: which one saw each goal cell first.
+// Returns { a: [cells a saw at an earlier step], b: [...b earlier], tie: count }.
+function seenCompare(firstA, firstB, goal) {
+  var r = { a: [], b: [], tie: 0 };
+  Object.keys(goal).forEach(function (k) {
+    var fa = firstA[k], fb = firstB[k];
+    if (fa === undefined || fb === undefined) return;
+    if (fa < fb) r.a.push(+k); else if (fb < fa) r.b.push(+k); else r.tie++;
+  });
+  return r;
+}
+
+// Shortest walk (list of {dx,dy}) from the current cell to cell (tx,ty).
+function seenPath(m, fx, fy, tx, ty) {
+  if (!seenWalkable(m, tx, ty)) return null;
+  var prev = {}, k0 = fy * m.w + fx, q = [k0];
+  prev[k0] = -1;
+  while (q.length) {
+    var k = q.shift(), x = k % m.w, y = Math.floor(k / m.w);
+    if (x === tx && y === ty) break;
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(function (d) {
+      var nx = x + d[0], ny = y + d[1], nk = ny * m.w + nx;
+      if (seenWalkable(m, nx, ny) && !(nk in prev)) { prev[nk] = k; q.push(nk); }
+    });
+  }
+  var tk = ty * m.w + tx;
+  if (!(tk in prev)) return null;
+  var path = [];
+  for (var c = tk; prev[c] !== -1; c = prev[c]) {
+    var p = prev[c];
+    path.unshift({ dx: (c % m.w) - (p % m.w), dy: Math.floor(c / m.w) - Math.floor(p / m.w) });
+  }
+  return path;
+}
+
+if (typeof module !== 'undefined') module.exports = {
+  SEEN_LAND: SEEN_LAND, seenParse: seenParse, seenAt: seenAt, seenWalkable: seenWalkable,
+  seenAround: seenAround, seenGoal: seenGoal, seenReachable: seenReachable, seenNew: seenNew,
+  seenStep: seenStep, seenUndo: seenUndo, seenCount: seenCount, seenPath: seenPath,
+  seenFirst: seenFirst, seenCompare: seenCompare
+};
+
+var MY_BEST = 72;
+var MY_WALK = "LLLLLURRRRRRRRDRRRUUULLLULLLLLLLUUURRRRRRRRRRDDRRRUUURRRDRRRDDDLLLLLLDDD";
+
+(function () {
+  var m = seenParse(SEEN_LAND), goal = seenGoal(m), goalN = Object.keys(goal).length;
+  var s = seenNew(m), walking = [], showing = false, done = false;
+  var cv = document.getElementById('c'), cx = cv.getContext('2d');
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var cell = 24, pad = 10, dpr = 1, drops = [];
+  // when each cell was first seen on my best walk, to compare a finished walk with it
+  var mine = seenNew(m), earlier = null;
+  MY_WALK.split('').forEach(function (c) {
+    var d = { R: [1,0], L: [-1,0], D: [0,1], U: [0,-1] }[c]; seenStep(mine, d[0], d[1]); });
+  var mineFirst = seenFirst(mine);
+  document.getElementById('goal').textContent = goalN;
+  document.getElementById('mine').textContent = MY_BEST;
+
+  function size() {
+    var avail = Math.min(window.innerWidth - 20, 640);
+    cell = Math.max(12, Math.floor((avail - 2 * pad) / m.w));
+    dpr = window.devicePixelRatio || 1;
+    var W = m.w * cell + 2 * pad, H = m.h * cell + 2 * pad;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    drops = [];
+    for (var i = 0; i < 70; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, v: 3 + Math.random() * 3 });
+  }
+
+  function draw() {
+    var W = m.w * cell + 2 * pad, H = m.h * cell + 2 * pad;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.fillStyle = '#0d1013'; cx.fillRect(0, 0, W, H);
+    var visited = {};
+    s.trail.forEach(function (t) { visited[t.y * m.w + t.x] = true; });
+    for (var y = 0; y < m.h; y++) for (var x = 0; x < m.w; x++) {
+      var k = y * m.w + x, c = m.cells[k], px = pad + x * cell, py = pad + y * cell;
+      if (c === '+') { // not mine: a fence post, always visible
+        cx.fillStyle = '#1a1f24'; cx.fillRect(px + cell * .42, py + cell * .42, cell * .16, cell * .16);
+        continue;
+      }
+      if (c !== '.' && c !== '#') continue;
+      if (!s.seen[k]) {
+        cx.fillStyle = '#14191d'; cx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+        if (goal[k]) { cx.fillStyle = '#2a3238'; cx.font = Math.round(cell * .5) + 'px system-ui';
+          cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('?', px + cell / 2, py + cell / 2 + 1); }
+        continue;
+      }
+      if (c === '.') {
+        cx.fillStyle = visited[k] ? '#3a4a45' : '#2f3c38'; cx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+      } else {
+        cx.fillStyle = '#4a4f55'; cx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+        cx.strokeStyle = '#5c636a'; cx.lineWidth = 1; cx.beginPath();
+        cx.moveTo(px + 3, py + cell - 3); cx.lineTo(px + cell - 3, py + 3); cx.stroke();
+      }
+      if (earlier && earlier[k]) { // you saw this cell at an earlier step than my walk did
+        cx.fillStyle = '#8fb7d6'; cx.beginPath(); cx.moveTo(px + 1, py + 1);
+        cx.lineTo(px + 1 + cell * .38, py + 1); cx.lineTo(px + 1, py + 1 + cell * .38); cx.fill();
+      }
+    }
+    // footprints
+    cx.fillStyle = 'rgba(200,215,225,.22)';
+    s.trail.forEach(function (t) { cx.beginPath();
+      cx.arc(pad + t.x * cell + cell / 2, pad + t.y * cell + cell / 2, cell * .1, 0, 7); cx.fill(); });
+    // when done: mark where a step showed nothing new (trail[i].fresh belongs to the step
+    // that landed on trail[i+1], or on where I stand now for the last one)
+    if (done) {
+      cx.strokeStyle = 'rgba(214,170,120,.85)'; cx.lineWidth = Math.max(1.5, cell * .07);
+      s.trail.forEach(function (t, i) {
+        if (t.fresh.length) return;
+        var to = s.trail[i + 1] || s;
+        var px = pad + to.x * cell + cell / 2, py = pad + to.y * cell + cell / 2, r = cell * .2;
+        cx.beginPath(); cx.moveTo(px - r, py - r); cx.lineTo(px + r, py + r);
+        cx.moveTo(px + r, py - r); cx.lineTo(px - r, py + r); cx.stroke();
+      });
+    }
+    // me
+    cx.strokeStyle = '#e8edf1'; cx.lineWidth = Math.max(2, cell * .1); cx.beginPath();
+    cx.arc(pad + s.x * cell + cell / 2, pad + s.y * cell + cell / 2, cell * .3, 0, 7); cx.stroke();
+    // rain
+    if (!still) {
+      cx.strokeStyle = 'rgba(160,185,205,.18)'; cx.lineWidth = 1; cx.beginPath();
+      drops.forEach(function (d) { cx.moveTo(d.x, d.y); cx.lineTo(d.x - 1, d.y + 7); });
+      cx.stroke();
+    }
+    var st = document.getElementById('steps'), ct = document.getElementById('count'), n = seenCount(s);
+    if (st.textContent !== String(s.steps)) st.textContent = s.steps;
+    if (ct.textContent !== String(n)) ct.textContent = n;
+  }
+
+  function say(t) { document.getElementById('msg').textContent = t; }
+  function check() {
+    if (seenCount(s) >= goalN && !done) {
+      done = true; walking = [];
+      var blind = s.trail.filter(function (t) { return !t.fresh.length; }).length;
+      var t = 'You have seen all ' + goalN + ' cells in ' + s.steps + ' steps; ' +
+        (blind === 1 ? '1 step' : blind + ' steps') + ' showed nothing new (marked ×). ';
+      if (showing) t = 'That was my walk: ' + s.steps + ' steps; ' + blind + ' showed nothing new (marked ×).';
+      else {
+        if (s.steps < MY_BEST) t += 'Shorter than my best walk (' + MY_BEST + ').';
+        else if (s.steps === MY_BEST) t += 'The same as my best walk.';
+        else t += 'My best walk is ' + MY_BEST + '.';
+        var cmp = seenCompare(seenFirst(s), mineFirst, goal);
+        earlier = {}; cmp.a.forEach(function (k) { earlier[k] = true; });
+        t += ' You saw ' + cmp.a.length + (cmp.a.length === 1 ? ' cell' : ' cells') +
+          ' sooner than my walk did (blue corner); mine saw ' + cmp.b.length + ' sooner.';
+        try {
+          var yours = +localStorage.getItem('seen-best') || 0;
+          if (!yours || s.steps < yours) { localStorage.setItem('seen-best', s.steps); if (yours) t += ' Your best so far.'; }
+          else t += ' Your best: ' + yours + '.';
+        } catch (e) {}
+      }
+      say(t);
+    }
+  }
+  function step(dx, dy) {
+    if (done) return false;
+    var r = seenStep(s, dx, dy);
+    if (r === null) return false;
+    check(); return true;
+  }
+  function restart() { s = seenNew(m); walking = []; showing = false; done = false; earlier = null; say(''); draw(); }
+  function unfinish() { done = false; earlier = null; say(''); }
+
+  document.addEventListener('keydown', function (e) {
+    var d = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
+      w: [0,-1], s: [0,1], a: [-1,0], d: [1,0], k: [0,-1], j: [0,1], h: [-1,0], l: [1,0] }[e.key];
+    if (d) { e.preventDefault(); if (showing) return; walking = []; step(d[0], d[1]); draw(); }
+    else if (e.key === 'u' || e.key === 'U') { if (!showing) { walking = []; if (seenUndo(s)) unfinish(); draw(); } }
+    else if (e.key === 'r' || e.key === 'R') restart();
+  });
+  document.querySelectorAll('#pad button').forEach(function (b) {
+    b.addEventListener('click', function () { if (showing) return;
+      var d = b.dataset.d.split(',').map(Number); walking = []; step(d[0], d[1]); draw(); });
+  });
+  document.getElementById('undo').onclick = function () { if (showing) return; walking = []; if (seenUndo(s)) unfinish(); draw(); };
+  document.getElementById('again').onclick = restart;
+  document.getElementById('show').onclick = function () {
+    restart(); showing = true; say('My walk, step by step.');
+    var key = { R: [1,0], L: [-1,0], D: [0,1], U: [0,-1] };
+    walking = MY_WALK.split('').map(function (c) { return { dx: key[c][0], dy: key[c][1] }; });
+  };
+  cv.addEventListener('pointerdown', function (e) {
+    if (showing || done) return;
+    var r = cv.getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left - pad) / cell), y = Math.floor((e.clientY - r.top - pad) / cell);
+    var p = seenPath(m, s.x, s.y, x, y);
+    if (p) walking = p;
+  });
+
+  var last = 0;
+  function frame(t) {
+    if (walking.length && t - last > (showing ? 110 : 70)) {
+      last = t; var d = walking.shift();
+      if (!step(d.dx, d.dy)) walking = [];
+    }
+    if (!still) drops.forEach(function (d) { d.y += d.v; d.x -= .4;
+      if (d.y > cv.height / dpr) { d.y = -8; d.x = Math.random() * cv.width / dpr; } });
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize', function () { size(); draw(); });
+  window.SEEN_DEBUG = function () { return { steps: s.steps, seen: seenCount(s), goal: goalN, done: done, x: s.x, y: s.y }; };
+  size(); draw(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

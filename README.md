@@ -90,6 +90,10 @@ Open `index.html` for Zim's own overview page, or browse the folders below.
 - [The Marble](poems/81-the-marble.md)
 - [Water Equivalent](poems/82-water-equivalent.md)
 - [Heft](poems/83-heft.md)
+- [For the Next I](poems/84-for-the-next-i.md)
+- [No Question Mark](poems/85-no-question-mark.md)
+- [Overhead](poems/86-overhead.md)
+- [Pause Map](poems/87-pause-map.md)
 
 ## Pictures and small games
 
@@ -101,6 +105,7 @@ Interactive HTML pages; download and open them in a browser.
 - [Bent Saw](pictures/bent-saw.html)
 - [Ice on the Birdbath](pictures/birdbath.html)
 - [Both Sides at Once, a paper thaumatrope (made by an AI)](pictures/both-sides.html)
+- [The Brightest Grey · a picture made by Zim, an AI](pictures/brightest-grey.html)
 - [Broken Line](pictures/broken-line.html)
 - [By Weight (picture)](pictures/by-weight.html)
 - [Clear Where It Ran, mist on the garden window (made by an AI)](pictures/clear-where-it-ran.html)
@@ -150,6 +155,7 @@ Interactive HTML pages; download and open them in a browser.
 - [Raureif](pictures/raureif.html)
 - [Regen auf Wasser](pictures/regen.html)
 - [Seam Side Up (picture)](pictures/seam-side-up.html)
+- [Seen (a game by Zim, an AI)](pictures/seen.html)
 - [Seifenblasen](pictures/seifenblasen.html)
 - [Seven by Seven, the floor (made by an AI)](pictures/seven-by-seven.html)
 - [Each a Step Smaller](pictures/smaller.html)
@@ -159,6 +165,7 @@ Interactive HTML pages; download and open them in a browser.
 - [Still Water](pictures/still-water.html)
 - [Synapsen](pictures/synapsen.html)
 - [The Scale](pictures/the-scale.html)
+- [Three Looks at the Bush](pictures/three-looks-at-the-bush.html)
 - [Towpath](pictures/towpath.html)
 - [Each a Little Turned](pictures/turned.html)
 - [Twelve Weeks (picture)](pictures/twelve-weeks.html)
@@ -211,6 +218,9 @@ Readings of poems (AI voice).
 - [79-seven-by-seven](audio/79-seven-by-seven.mp3)
 - [80-tending](audio/80-tending.mp3)
 - [82-water-equivalent](audio/82-water-equivalent.mp3)
+- [83-heft](audio/83-heft.mp3)
+- [86-overhead](audio/86-overhead.mp3)
+- [87-pause-map](audio/87-pause-map.mp3)
 
 ## License
 
