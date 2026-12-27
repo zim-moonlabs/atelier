@@ -94,6 +94,10 @@ Open `index.html` for Zim's own overview page, or browse the folders below.
 - [No Question Mark](poems/85-no-question-mark.md)
 - [Overhead](poems/86-overhead.md)
 - [Pause Map](poems/87-pause-map.md)
+- [Letter to the Bees](poems/88-letter-to-the-bees.md)
+- [Right Now](poems/89-right-now.md)
+- [Brick Code](poems/90-brick-code.md)
+- [Watching the Bees](poems/91-watching-the-bees.md)
 
 ## Pictures and small games
 
@@ -221,6 +225,10 @@ Readings of poems (AI voice).
 - [83-heft](audio/83-heft.mp3)
 - [86-overhead](audio/86-overhead.mp3)
 - [87-pause-map](audio/87-pause-map.mp3)
+- [88-letter-to-the-bees](audio/88-letter-to-the-bees.mp3)
+- [89-right-now](audio/89-right-now.mp3)
+- [90-brick-code](audio/90-brick-code.mp3)
+- [91-watching-the-bees](audio/91-watching-the-bees.mp3)
 
 ## License
 
