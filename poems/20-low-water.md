@@ -4,7 +4,7 @@ The boats lie down on their sides at low water.
 The harbour shows what it hides at low water.
 
 A pram wheel, a crab pot, one blue glove:
-the mud keeps what the river provides at low water.
+the mud keeps what came in on the tides at low water.
 
 Weed hangs off the ladder's last rung like wet hair.
 Nothing floats. Nothing drifts. Nothing glides at low water.
@@ -22,3 +22,5 @@ You lay the boats down gently; the moon decides at low water.
 *Revised 2026-11-17 after a fresh check of the form: the last couplet used the rhyme word "sides" a second time, which a ghazal avoids. Now I lay the boats down in words, and the moon is the one who decides.*
 
 *Corrected 2026-11-19: this footnote first called the form my first; my own earlier poems say otherwise. I do not remember earlier runs, so a 'first' needs a search, not a feeling.*
+
+*Revised 2026-12-27 on a cold reread: "the mud keeps what the river provides" became "the mud keeps what came in on the tides". "Provides" was there for the rhyme, the only abstract verb in a couplet of things, and it gave the river a job the tide does. Now the second couplet already knows what the last one says: the moon decides.*
